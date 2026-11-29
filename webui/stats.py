@@ -232,7 +232,7 @@ def analytics_table(kind, players, teams, team_filter, result):
     cols = {
         "onoff": ["GP", "MIN", "ON ORtg", "ON DRtg", "ON NET", "OFF ORtg", "OFF DRtg", "OFF NET", "NET SWING", "+/-"],
         "playtypes": ["Shots"] + PLAY_SHORT,
-        "playcreated": ["Plays", "TOTAL"] + PLAY_SHORT,
+        "playcreated": ["Plays", "AST", "PTS created", "PPP", "PPP vs LG"] + PLAY_SHORT,
         "finishes": ["Shots"] + FINISH_SHORT,   # made/attempts · FG% on each play type; the full breakdown is in his pop-up
         "clutch": ["GP", "MIN", "PTS", "FG", "FGA", "FG%", "3P", "3PA", "3P%", "FT", "FTA", "FT%", "TS%", "AST", "TOV", "+/-"],
         "xfg": ["Shots", "xPTS", "PTS", "PTS vs exp", "per 100 shots", "xeFG%", "eFG%"],
@@ -241,7 +241,7 @@ def analytics_table(kind, players, teams, team_filter, result):
     result["columns"] = ["Team", "Player"] + cols
     # whole-number totals (not per-game averages): shown without a decimal
     result["open_tab"] = "playtypes" if kind in ("playtypes", "finishes", "playcreated") else None   # clicking a player opens his pop-up on this tab
-    result["counts"] = {"onoff": [], "playtypes": ["Shots"], "playcreated": ["Plays"], "finishes": ["Shots"], "xfg": ["Shots", "PTS"], "assists": ["AST"],
+    result["counts"] = {"onoff": [], "playtypes": ["Shots"], "playcreated": ["Plays", "AST", "PTS created"], "finishes": ["Shots"], "xfg": ["Shots", "PTS"], "assists": ["AST"],
                         "clutch": ["PTS", "FG", "FGA", "3P", "3PA", "FT", "FTA", "AST", "TOV", "+/-"]}[kind]
     shots = lambda st: sum(v.get("fga", 0) for v in ((st.get("analytics") or {}).get("pt") or {}).values())
     for tn, pp in players.items():
@@ -288,9 +288,9 @@ def analytics_table(kind, players, teams, team_filter, result):
                 if total:
                     def cell(k):
                         v = cr.get(k)
-                        return f"{v['pts']} pts · {v['plays']} play{'' if v['plays'] == 1 else 's'} · {v['pts'] / v['plays']:.2f} PPP" if v and v["plays"] else "0 plays · —"
+                        return f"{v['pts']} pts · {v['plays']} play{'' if v['plays'] == 1 else 's'} · {v['pts'] / v['plays']:.2f} PPP · {v['ast']} ast" if v and v["plays"] else "0 plays · —"
                     allp = sum(v["pts"] for v in cr.values())
-                    add([total, f"{allp} pts · {total} play{'' if total == 1 else 's'} · {allp / total:.2f} PPP"] + [cell(k) for k, _ in PLAY_LABELS])
+                    add([total, sum(v["ast"] for v in cr.values()), allp, round(allp / total, 2), None] + [cell(k) for k, _ in PLAY_LABELS])   # vs league filled in below
             elif kind == "finishes":   # one row per player who took a shot: how his shots ended
                 fin = _merged(st, "fin")
                 total = sum(v.get("fga", 0) for v in fin.values())
@@ -326,6 +326,8 @@ def analytics_table(kind, players, teams, team_filter, result):
                     x = lg.setdefault(k, [0, 0]); x[0] += v["plays"]; x[1] += v["pts"]
         plays, pts = sum(x[0] for x in lg.values()), sum(x[1] for x in lg.values())
         if plays:
+            for row in result["rows"]:   # PPP vs LG: his points per play minus the league's
+                row[6] = round(row[5] - pts / plays, 2) if row[5] is not None else None
             per = " · ".join(f"{short} {lg[k][1] / lg[k][0]:.2f}" for (k, _), short in zip(PLAY_LABELS, PLAY_SHORT) if lg.get(k, [0])[0])
             result["note"] += f" League: {pts / plays:.2f} points per play overall ({per})."
     return result
@@ -362,7 +364,7 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
     if kind in ("shots", "defense", "matchups"):
         result["columns"] = ["Team", "Player"] + (["Opponent"] if kind == "matchups" else []) + [label for _, label in ZONES] + ["TOTAL"]
     elif kind == "advanced":
-        result["columns"] = ["Team", "Player", "MPG", "PER", "TS%", "eFG%", "3PAr", "FTr", "ORB%", "DRB%", "TRB%", "AST%", "STL%", "BLK%", "TOV%", "USG%", "OWS", "DWS", "WS", "WS/48", "OBPM", "DBPM", "BPM", "VORP", "OFF", "DEF", "IMPACT", "+/-", "DOUBLES/G", "ON/48", "OFF/48", "ON-OFF"]
+        result["columns"] = ["Team", "Player", "MPG", "PER", "TS%", "eFG%", "3PAr", "FTr", "ORB%", "DRB%", "TRB%", "AST%", "STL%", "BLK%", "TOV%", "USG%", "OWS", "DWS", "WS", "WS/48", "OBPM", "DBPM", "BPM", "VORP", "OFF", "DEF", "IMPACT", "+/-", "DOUBLES/G", "ON/48", "OFF/48", "ON-OFF", "PTS CREATED/G", "CREATED PPP"]
     else:
         result["columns"] = ["Team", "Player", "GP", "GS", "MIN", "PTS", "REB", "ORB", "AST", "STL", "BLK", "TOV", "PF", "FG", "FGA", "FG%", "3P", "3PA", "3P%", "2P", "2PA", "2P%", "eFG%", "FT", "FTA", "FT%", "+/-"]
     for tn, pp in players.items():
@@ -391,7 +393,10 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
                 adv = engine.calc_series_advanced(st, tt, opp)
                 team_min = sum((x.get("minutes", 0) or 0) for x in players.get(tn, {}).values()) / 60.0
                 oo = on_off(st, tt, other, team_min)
-                result["rows"].append([tn, pn] + [round(x, 3 if i in (4, 5, 17) else 1) for i, x in enumerate(adv)] + [None if v is None else round(v, 1) for v in oo])
+                cr = _created(stats)
+                c_plays, c_pts = sum(v["plays"] for v in cr.values()), sum(v["pts"] for v in cr.values())   # Pts created (shots + assists)
+                result["rows"].append([tn, pn] + [round(x, 3 if i in (4, 5, 17) else 1) for i, x in enumerate(adv)] + [None if v is None else round(v, 1) for v in oo]
+                                      + [round(c_pts / g, 1) if c_plays else None, round(c_pts / c_plays, 2) if c_plays else None])
                 result["gp"].append(st["games"])
             else:
                 pct = lambda m, a: round(100*st[m]/st[a], 1) if st[a] else None

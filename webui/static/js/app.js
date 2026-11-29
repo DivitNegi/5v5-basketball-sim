@@ -3406,7 +3406,7 @@ function renderStatsInto(root, data, opts = {}) {
   const hasPps = (i) => data.rows.some((r) => typeof r[i] === "string" && r[i].includes("PPS"));
   const hasPpp = (i) => data.rows.some((r) => typeof r[i] === "string" && r[i].includes("PPP"));   // "pts · plays · PPP" cells (points created)
   const rankCols = cols.slice(2).filter((c) => !LABEL_COLS.includes(c))
-    .flatMap((c) => { const i = cols.indexOf(c); return isPair(i) ? (hasPpp(i) ? ["plays", "points created", "PPP (efficiency)"] : ["attempts", "makes", "FG%", ...(hasPps(i) ? ["PPS (efficiency)"] : [])]).map((m) => `${c} · ${m}`) : [c]; });
+    .flatMap((c) => { const i = cols.indexOf(c); return isPair(i) ? (hasPpp(i) ? ["plays", "points created", "PPP (efficiency)", "assists"] : ["attempts", "makes", "FG%", ...(hasPps(i) ? ["PPS (efficiency)"] : [])]).map((m) => `${c} · ${m}`) : [c]; });
   const maxGp = Math.max(1, ...(data.gp || [1]));
   // qualifiers, NBA-style: 65 of 82 games (scaled to games played) and 15 minutes a game; for short sets (a game, a series) nobody is cut.
   // The defaults only apply to rankings (Rank by, a sorted column, one list); the team view lists full rosters unless you type a minimum.
@@ -3434,7 +3434,7 @@ function renderStatsInto(root, data, opts = {}) {
     h("span", { class: "stx-hint" }, `${maxGp > 1 ? `${maxGp} games played · ` : ""}${ranked && (needGp || needMpg) ? `ranked: ${[needGp ? `${needGp}+ games` : "", needMpg ? `${needMpg}+ min` : ""].filter(Boolean).join(", ")} · ` : ""}click a column to sort`));
   let items = data.rows.map((r, i) => ({ r, gp: data.gp?.[i] ?? maxGp, mpg: hasMpg ? data.mpg[i] : 48 }))
     .filter((x) => x.gp >= needGp && x.mpg >= needMpg && (!st.search || String(x.r[1]).toLowerCase().includes(st.search)));
-  const pairRank = st.sort.column < 0 && st.rank.match(/^(.*) · (attempts|makes|FG%|PPS \(efficiency\)|plays|points created|PPP \(efficiency\))$/);
+  const pairRank = st.sort.column < 0 && st.rank.match(/^(.*) · (attempts|makes|FG%|PPS \(efficiency\)|plays|points created|PPP \(efficiency\)|assists)$/);
   const colIdx = st.sort.column >= 0 ? st.sort.column : (st.rank !== "Team order" ? cols.indexOf(pairRank ? pairRank[1] : st.rank) : -1);
   const dirn = st.sort.column >= 0 ? st.sort.direction : -1;
   // a "made/attempts · FG%" cell: rank by attempts, makes or FG% (FG% needs a real sample: 15% of the column's most attempts, at least 3)
@@ -3450,7 +3450,7 @@ function renderStatsInto(root, data, opts = {}) {
     if (!pairRank) return numOf(v);
     const [m, a] = pairParts(v);
     if (pairRank[2].startsWith("PPS") || pairRank[2].startsWith("PPP")) { const pp = String(v ?? "").match(/([\d.]+) PP[SP]/); return pp && a >= minAtt ? Number(pp[1]) : -1e9; }
-    return pairRank[2] === "attempts" || pairRank[2] === "plays" ? a : pairRank[2] === "points created" || pairRank[2] === "makes" ? m : (a >= minAtt ? m / a : -1e9);
+    return pairRank[2] === "attempts" || pairRank[2] === "plays" ? a : pairRank[2] === "points created" || pairRank[2] === "makes" ? m : pairRank[2] === "assists" ? Number((String(v ?? "").match(/(\d+) ast/) || [0, 0])[1]) : (a >= minAtt ? m / a : -1e9);
   };
   const byCol = (a, b) => dirn * (valOf(a.r[colIdx]) - valOf(b.r[colIdx]));
   // team groups sort by minutes when there are minutes, else by the table's main count (TOTAL, FGA, AST, Shots)
