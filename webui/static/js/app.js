@@ -3132,23 +3132,42 @@ function ppPlayTypes(d) {
   const fin = d.finish_types;
   return h("div", { class: "pp-games" },
     h("h4", { class: "pp-sub" }, "Play types · what play set the shot up"),
-    ppBreakdownTable(pt, "Play type", "most-used play first. An isolation that ends in a drive counts here as Isolation."),
+    ppBreakdownTable(pt, "Play type", `most-used play first. An isolation that ends in a drive counts here as Isolation.${d.finish_by_play && Object.keys(d.finish_by_play).length ? " Click a play type to see how those shots finished." : ""}`,
+      { sub: d.finish_by_play || {} }),
     fin && fin.total ? h("h4", { class: "pp-sub", style: { marginTop: "18px" } }, "How his shots finished · whatever the play") : null,
     fin && fin.total ? ppBreakdownTable(fin, "Finish", `every shot once, by how it ended: the same iso drive counts here as Drive.${pt.total > fin.total ? ` ${pt.total - fin.total} of his ${pt.total} shots are from games played before finishes were recorded, so this table counts ${fin.total}.` : ""}`) : h("div", { class: "muted", style: { marginTop: "14px" } }, "Shot finishes are recorded for games played from now on."));
 }
 // one breakdown table (play types or finishes): share bar, makes / attempts, points per shot and the league on the same row
-function ppBreakdownTable(pt, firstCol, blurb) {
+// opts.sub: {row key: breakdown} -- clicking that row opens its breakdown (how that play type's shots finished) right under it
+function ppBreakdownTable(pt, firstCol, blurb, opts = {}) {
+  const sub = opts.sub || {};
+  const open = new Set();
   const used = pt.rows.filter((r) => r.fga).sort((a, b) => b.fga - a.fga);
   const maxFreq = Math.max(...used.map((r) => r.freq || 0), 1);
   const diff = (r) => (r.pps != null && r.league_pps != null ? r.pps - r.league_pps : null);
   const row = (r) => {
     const dv = diff(r);
-    return h("tr", {}, h("td", { class: "l" }, r.label),
+    const fb = sub[r.key];
+    const tr = h("tr", fb ? { class: "clickable", title: `How his ${r.label.toLowerCase()} shots finished`, onclick: () => toggle(r, fb, tr) } : {},
+      h("td", { class: "l" }, fb ? `${open.has(r.key) ? "▾" : "▸"} ${r.label}` : r.label),
       h("td", { class: "l" }, h("div", { class: "pt-bar" }, h("span", { style: { width: `${(100 * (r.freq || 0) / maxFreq).toFixed(0)}%` } }), h("b", {}, `${(r.freq ?? 0).toFixed(1)}%`))),
       h("td", {}, r.fgm), h("td", {}, r.fga), h("td", {}, r.fgp == null ? "–" : r.fgp.toFixed(1)), h("td", {}, r.pts),
       h("td", { class: "pts" }, r.pps == null ? "–" : r.pps.toFixed(2)), h("td", { class: "muted" }, r.league_pps == null ? "–" : r.league_pps.toFixed(2)),
       h("td", { class: dv == null ? "" : dv >= 0.05 ? "pm-pos" : dv <= -0.05 ? "pm-neg" : "" }, dv == null ? "–" : `${dv >= 0 ? "+" : "−"}${Math.abs(dv).toFixed(2)}`),
       h("td", { class: "muted" }, r.league_freq == null ? "–" : `${r.league_freq.toFixed(1)}%`));
+    return tr;
+  };
+  // the play's finishes as a nested table in a full-width row under it; league numbers are the league's shots on the same play
+  const toggle = (r, fb, tr) => {
+    const next = tr.nextElementSibling;
+    if (open.has(r.key)) { open.delete(r.key); if (next && next.classList.contains("pt-sub-row")) next.remove(); }
+    else {
+      open.add(r.key);
+      tr.after(h("tr", { class: "pt-sub-row" }, h("td", { colspan: 10, style: { padding: "6px 0 14px 18px" } },
+        h("div", { class: "pp-sub", style: { margin: "4px 2px 2px", fontSize: "13px" } }, `How his ${r.label.toLowerCase()} shots finished`),
+        ppBreakdownTable(fb, "Finish", `his ${r.label.toLowerCase()} shots only, by how they ended. League = the league's ${r.label.toLowerCase()} shots.`))));
+    }
+    tr.firstChild.textContent = `${open.has(r.key) ? "▾" : "▸"} ${r.label}`;
   };
   const totPts = used.reduce((a, r) => a + r.pts, 0);
   return h("div", {},

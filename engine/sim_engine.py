@@ -13295,10 +13295,12 @@ def analytics_shot(player: Player, shot_type: str, context: str, made: bool):
     global CURRENT_SHOT_FINISH
     CURRENT_SHOT_FINISH = fin   # the make / miss line follows it (no "catches" on a pull-up, no "pulls up" on a catch-and-shoot)
     fn = a.setdefault("fin", {}).setdefault(fin, {})
-    if made:
-        _bump(fn, "fgm"); _bump(fn, "pts", value)
-    else:
-        _bump(fn, "fga")
+    pf = a.setdefault("ptfin", {}).setdefault(play, {}).setdefault(fin, {})   # how each play type's shots finished (play x finish)
+    for d in (fn, pf):
+        if made:
+            _bump(d, "fgm"); _bump(d, "pts", value)
+        else:
+            _bump(d, "fga")
     pt = a.setdefault("pt", {}).setdefault(play, {})
     xp = a.setdefault("xp", {})
     region = shot_region(shot_type)
