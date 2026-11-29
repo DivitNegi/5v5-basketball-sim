@@ -3312,7 +3312,7 @@ async function ppHighs(root, team, name, openGame) {
 const COUNT_COLS = new Set(["GP", "G", "GS", "Gm", "W", "L", "Rank", "#"]);
 const avgCell = (v, col) => (v == null ? "—" : typeof v === "number" && Number.isInteger(v) && !COUNT_COLS.has(col) ? v.toFixed(1) : v);
 function renderStatsInto(root, data, opts = {}) {
-  const st = (STX[root.id] ||= { rank: "Team order", flat: false, minGp: 0, search: "", sort: { column: -1, direction: -1 } });
+  const st = (STX[root.id] ||= { rank: "Team order", flat: false, minGp: 0, minShots: 0, search: "", sort: { column: -1, direction: -1 } });
   if (data.reports) { root.replaceChildren(...Object.entries(data.reports).map(([title, text]) => h("details", {}, h("summary", {}, title.replaceAll("_", " ")), h("pre", {}, text)))); return; }
   const cols = data.columns || [];
   const colSig = cols.join("|");
@@ -3329,10 +3329,14 @@ function renderStatsInto(root, data, opts = {}) {
   const rankCols = cols.slice(2).filter((c) => !LABEL_COLS.includes(c))
     .flatMap((c) => { const i = cols.indexOf(c); return isPair(i) ? ["attempts", "makes", "FG%", ...(hasPps(i) ? ["PPS (efficiency)"] : [])].map((m) => `${c} · ${m}`) : [c]; });
   const maxGp = Math.max(1, ...(data.gp || [1]));
+  const shotsColIdx = cols.indexOf("Shots");
+  const hasShotFilter = shotsColIdx >= 0 || cols.some((c, i) => i >= 2 && isPair(i));   // play-type style tables: made/attempts cells or a Shots total
   const controls = h("div", { class: "stx-controls" },
     h("label", {}, h("span", {}, "Find"), h("input", { type: "search", placeholder: "Player name", value: st.search, oninput: (e) => { st.search = e.target.value.toLowerCase(); const pos = e.target.selectionStart; rerender(); const i = $(`#${root.id} .stx-controls input[type=search]`); i.focus(); i.setSelectionRange(pos, pos); } })),
     h("label", {}, h("span", {}, "Rank by"), h("select", { onchange: (e) => { st.rank = e.target.value; st.sort = { column: -1, direction: -1 }; rerender(); } }, ["Team order", ...rankCols].map((c) => h("option", { value: c, selected: c === st.rank }, c)))),
     h("label", {}, h("span", {}, "Min games"), h("input", { type: "number", min: 0, max: maxGp, value: st.minGp, onchange: (e) => { st.minGp = Math.max(0, Number(e.target.value) || 0); rerender(); } })),
+    hasShotFilter ? h("label", { title: "Players with fewer shots drop out. Ranking or sorting by a play type counts his attempts in that play type; otherwise his total shots." },
+      h("span", {}, "Min shots"), h("input", { type: "number", min: 0, value: st.minShots, onchange: (e) => { st.minShots = Math.max(0, Number(e.target.value) || 0); rerender(); } })) : null,
     h("label", { class: "chk" }, h("input", { type: "checkbox", checked: st.flat, onchange: (e) => { st.flat = e.target.checked; rerender(); } }), h("span", {}, "One list (no team groups)")),
     h("span", { class: "stx-hint" }, `${maxGp > 1 ? `${maxGp} games played · ` : ""}click a column to sort`));
   let items = data.rows.map((r, i) => ({ r, gp: data.gp?.[i] ?? maxGp }))
@@ -3342,6 +3346,12 @@ function renderStatsInto(root, data, opts = {}) {
   const dirn = st.sort.column >= 0 ? st.sort.direction : -1;
   // a "made/attempts · FG%" cell: rank by attempts, makes or FG% (FG% needs a real sample: 15% of the column's most attempts, at least 3)
   const pairParts = (v) => { const m = String(v ?? "").match(/(\d+)\/(\d+)/); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
+  // Min shots: his attempts in the play type being ranked or sorted (a made/attempts column), else his total shots
+  const shotCountCol = colIdx >= 2 && isPair(colIdx) ? colIdx : shotsColIdx;
+  if (hasShotFilter && st.minShots > 0 && shotCountCol >= 0) {
+    const shotsOf = (r) => (shotCountCol === colIdx && isPair(colIdx) ? pairParts(r[shotCountCol])[1] : numOf(r[shotCountCol]));
+    items = items.filter((x) => shotsOf(x.r) >= st.minShots);
+  }
   const minAtt = pairRank ? Math.max(3, 0.15 * Math.max(0, ...items.map((x) => pairParts(x.r[colIdx])[1]))) : 0;
   const valOf = (v) => {
     if (!pairRank) return numOf(v);
