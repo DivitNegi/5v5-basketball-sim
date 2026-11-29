@@ -12577,6 +12577,8 @@ def passer_play_type(shot_play: str, tags) -> str:
         return "dribble"
     if "pnr_catch_shoot" in tags:
         return "pnr"
+    if shot_play in ("iso", "dribble", "post"):
+        return "other"   # the scorer made the play himself (an iso, a move off the dribble, a post-up): the pass was just the entry, a set play
     return shot_play
 
 
@@ -12590,6 +12592,10 @@ def record_assist(passer: Player, team: Team, points_created: int):
         # points created by play type: the assist counts under the play the passer ran (Play types tab, "Pts created")
         pa = analytics_of(passer).setdefault("pta", {}).setdefault(passer_play_type(scorer._pt_last[1], getattr(scorer, "_pt_tags", set())), {})
         _bump(pa, "ast"); _bump(pa, "pts", points_created)
+        pf = pa.setdefault("fin", {}).setdefault(scorer._pt_last[2], {})   # how the shot he set up finished
+        _bump(pf, "ast"); _bump(pf, "pts", points_created)
+        pt_to = pa.setdefault("to", {}).setdefault(scorer.name, {})          # and who scored it
+        _bump(pt_to, "ast"); _bump(pt_to, "pts", points_created)
     if scorer is not None and scorer is not passer:
         _bump(analytics_of(passer).setdefault("ast_to", {}), scorer.name)
         region = getattr(team, "_last_fg_region", None) or "paint"
