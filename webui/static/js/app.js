@@ -3331,7 +3331,7 @@ async function ppHighs(root, team, name, openGame) {
 const COUNT_COLS = new Set(["GP", "G", "GS", "Gm", "W", "L", "Rank", "#"]);
 const avgCell = (v, col) => (v == null ? "—" : typeof v === "number" && Number.isInteger(v) && !COUNT_COLS.has(col) ? v.toFixed(1) : v);
 function renderStatsInto(root, data, opts = {}) {
-  const st = (STX[root.id] ||= { rank: "Team order", flat: false, minGp: 0, minShots: 0, search: "", sort: { column: -1, direction: -1 } });
+  const st = (STX[root.id] ||= { rank: "Team order", flat: false, minGp: null, minMpg: null, minShots: 0, search: "", sort: { column: -1, direction: -1 } });
   if (data.reports) { root.replaceChildren(...Object.entries(data.reports).map(([title, text]) => h("details", {}, h("summary", {}, title.replaceAll("_", " ")), h("pre", {}, text)))); return; }
   const cols = data.columns || [];
   const colSig = cols.join("|");
@@ -3348,18 +3348,27 @@ function renderStatsInto(root, data, opts = {}) {
   const rankCols = cols.slice(2).filter((c) => !LABEL_COLS.includes(c))
     .flatMap((c) => { const i = cols.indexOf(c); return isPair(i) ? ["attempts", "makes", "FG%", ...(hasPps(i) ? ["PPS (efficiency)"] : [])].map((m) => `${c} · ${m}`) : [c]; });
   const maxGp = Math.max(1, ...(data.gp || [1]));
+  // qualifiers, NBA-style: 65 of 82 games (scaled to games played) and 15 minutes a game; for short sets (a game, a series) nobody is cut.
+  // The defaults only apply to rankings (Rank by, a sorted column, one list); the team view lists full rosters unless you type a minimum.
+  const defGp = maxGp >= 10 ? Math.round((65 / 82) * maxGp) : 0, defMpg = maxGp >= 10 ? 15 : 0;
+  const hasMpg = Array.isArray(data.mpg) && data.mpg.length === data.rows.length;
   const shotsColIdx = cols.indexOf("Shots");
   const hasShotFilter = shotsColIdx >= 0 || cols.some((c, i) => i >= 2 && isPair(i));   // play-type style tables: made/attempts cells or a Shots total
+  const ranked = st.flat || st.rank !== "Team order" || st.sort.column >= 0;
+  const needGp = st.minGp ?? (ranked ? defGp : 0), needMpg = hasMpg && !hasShotFilter ? (st.minMpg ?? (ranked ? defMpg : 0)) : 0;
   const controls = h("div", { class: "stx-controls" },
     h("label", {}, h("span", {}, "Find"), h("input", { type: "search", placeholder: "Player name", value: st.search, oninput: (e) => { st.search = e.target.value.toLowerCase(); const pos = e.target.selectionStart; rerender(); const i = $(`#${root.id} .stx-controls input[type=search]`); i.focus(); i.setSelectionRange(pos, pos); } })),
     h("label", {}, h("span", {}, "Rank by"), h("select", { onchange: (e) => { st.rank = e.target.value; st.sort = { column: -1, direction: -1 }; rerender(); } }, ["Team order", ...rankCols].map((c) => h("option", { value: c, selected: c === st.rank }, c)))),
-    h("label", {}, h("span", {}, "Min games"), h("input", { type: "number", min: 0, max: maxGp, value: st.minGp, onchange: (e) => { st.minGp = Math.max(0, Number(e.target.value) || 0); rerender(); } })),
+    h("label", { title: `Default ${defGp}: the NBA's 65 of 82 games, scaled to ${maxGp} games. Applies to rankings; the team view shows everyone unless you set it.` },
+      h("span", {}, "Min games"), h("input", { type: "number", min: 0, max: maxGp, value: st.minGp ?? defGp, onchange: (e) => { st.minGp = Math.max(0, Number(e.target.value) || 0); rerender(); } })),
+    hasMpg && !hasShotFilter ? h("label", { title: "Minutes per game. Default 15. Applies to rankings; the team view shows everyone unless you set it." },
+      h("span", {}, "Min minutes"), h("input", { type: "number", min: 0, max: 48, value: st.minMpg ?? defMpg, onchange: (e) => { st.minMpg = Math.max(0, Number(e.target.value) || 0); rerender(); } })) : null,
     hasShotFilter ? h("label", { title: "Players with fewer shots drop out. Ranking or sorting by a play type counts his attempts in that play type; otherwise his total shots." },
       h("span", {}, "Min shots"), h("input", { type: "number", min: 0, value: st.minShots, onchange: (e) => { st.minShots = Math.max(0, Number(e.target.value) || 0); rerender(); } })) : null,
     h("label", { class: "chk" }, h("input", { type: "checkbox", checked: st.flat, onchange: (e) => { st.flat = e.target.checked; rerender(); } }), h("span", {}, "One list (no team groups)")),
-    h("span", { class: "stx-hint" }, `${maxGp > 1 ? `${maxGp} games played · ` : ""}click a column to sort`));
-  let items = data.rows.map((r, i) => ({ r, gp: data.gp?.[i] ?? maxGp }))
-    .filter((x) => x.gp >= st.minGp && (!st.search || String(x.r[1]).toLowerCase().includes(st.search)));
+    h("span", { class: "stx-hint" }, `${maxGp > 1 ? `${maxGp} games played · ` : ""}${ranked && (needGp || needMpg) ? `ranked: ${[needGp ? `${needGp}+ games` : "", needMpg ? `${needMpg}+ min` : ""].filter(Boolean).join(", ")} · ` : ""}click a column to sort`));
+  let items = data.rows.map((r, i) => ({ r, gp: data.gp?.[i] ?? maxGp, mpg: hasMpg ? data.mpg[i] : 48 }))
+    .filter((x) => x.gp >= needGp && x.mpg >= needMpg && (!st.search || String(x.r[1]).toLowerCase().includes(st.search)));
   const pairRank = st.sort.column < 0 && st.rank.match(/^(.*) · (attempts|makes|FG%|PPS \(efficiency\))$/);
   const colIdx = st.sort.column >= 0 ? st.sort.column : (st.rank !== "Team order" ? cols.indexOf(pairRank ? pairRank[1] : st.rank) : -1);
   const dirn = st.sort.column >= 0 ? st.sort.direction : -1;
@@ -3381,7 +3390,7 @@ function renderStatsInto(root, data, opts = {}) {
   const byCol = (a, b) => dirn * (valOf(a.r[colIdx]) - valOf(b.r[colIdx]));
   // team groups sort by minutes when there are minutes, else by the table's main count (TOTAL, FGA, AST, Shots)
   const defaultCol = Math.max(2, ["MPG", "MIN", "TOTAL", "FGA", "AST", "Shots"].map((c) => cols.indexOf(c)).find((i) => i >= 0) ?? 2);
-  const flat = st.flat || st.rank !== "Team order" || st.sort.column >= 0;
+  const flat = ranked;
   const showCol = (i) => i !== 0 || flat;
   const head = h("tr", {}, cols.map((label, i) => !showCol(i) ? null : h("th", { class: `sortable ${st.sort.column === i ? "sorted" : ""} ${i < 2 ? "l" : ""}`, onclick: () => { if (i === 0) { st.sort = { column: -1, direction: -1 }; st.rank = "Team order"; st.flat = false; } else st.sort = { column: i, direction: st.sort.column === i ? -st.sort.direction : (i === 1 ? 1 : -1) }; rerender(); } }, label, st.sort.column === i ? (st.sort.direction < 0 ? " ▾" : " ▴") : "")));
   const rowEl = (x, rank) => h("tr", { class: "clickable", title: data.open_tab ? "Click for his full breakdown" : "Click for full stats", onclick: () => openStatsPlayer(x.r[0], x.r[1], data.source, data.open_tab || "stats") }, x.r.map((v, i) => !showCol(i) ? null : h("td", { class: i < 2 ? "l" : "" }, i === 1 ? h("div", { class: "pcell" }, faceEl(v), h("span", { class: "pname" }, rank ? `${rank}. ${v}` : v))

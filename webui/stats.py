@@ -151,6 +151,17 @@ def _poss(t, prefix=""):
     return (t.get(prefix + "fga", 0) or 0) + 0.44 * (t.get(prefix + "fta", 0) or 0) - (t.get(prefix + "oreb", 0) or 0) + (t.get(prefix + "tov", 0) or 0)
 
 
+def _attach_mpg(result, players):
+    """Minutes per game for every row (rows start with team, player), for the stats tables' Min minutes filter."""
+    out = []
+    for row in result.get("rows") or []:
+        st = (players.get(row[0]) or {}).get(row[1]) or {}
+        g = st.get("games", 0) or 0
+        out.append(round((st.get("minutes", 0) or 0) / 60 / g, 1) if g else 0)
+    result["mpg"] = out
+    return result
+
+
 def analytics_table(kind, players, teams, team_filter, result):
     r1 = lambda v: None if v is None else round(v, 1)
     pct = lambda m, a: round(100 * m / a, 1) if a else None
@@ -264,7 +275,7 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
         result["rows"] = rows
         return result
     if kind in ANALYTICS:
-        return analytics_table(kind, players, teams, team_filter, result)
+        return _attach_mpg(analytics_table(kind, players, teams, team_filter, result), players)
     if kind in ("shots", "defense", "matchups"):
         result["columns"] = ["Team", "Player"] + (["Opponent"] if kind == "matchups" else []) + [label for _, label in ZONES] + ["TOTAL"]
     elif kind == "advanced":
@@ -309,7 +320,7 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
                                       + [per("fgm"), per("fga"), pct("fgm", "fga"), per("tpm"), per("tpa"), pct("tpm", "tpa"), per("twm"), per("twa"), pct("twm", "twa"), efg,
                                          per("ftm"), per("fta"), pct("ftm", "fta"), round(st["plus_minus"]/g, 1)])
                 result["gp"].append(st["games"])
-    return result
+    return _attach_mpg(result, players)
 
 
 # ---- player pop-up: season totals, per game, and where he ranks against the rest of the league

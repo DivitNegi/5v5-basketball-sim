@@ -5283,6 +5283,9 @@ BADGE_LEGENDS = {
 
 
 BADGE_EXCLUDE = {"bully": {"Rudy Gobert"}}
+AWARD_MIN_GAMES = 65      # the NBA's award eligibility (2023-24 on): 65 games of 20+ minutes...
+AWARD_SHORT_GAMES = 2     # ...of which up to two may be 15-20 minute games
+AWARD_SEASON_GAMES = 82
 FIXED_BADGE_LEVELS = {"Klay Thompson": {"limitless_range": "silver"}}   # a badge set at exactly one level for a player in every season
 NO_FLOATER_PLAYERS = set()   # players whose drives never end in a floater (none right now)
 BADGE_LEGENDS.update({
@@ -6305,6 +6308,10 @@ def add_player_to_series_totals(series_totals: Dict, team: Team):
         s["position"] = p.position
         s["games"] += 1
         s["minutes"] += p.minutes
+        if (p.minutes or 0) >= 20 * 60:   # the NBA's award eligibility counts games of 20+ minutes (and up to two of 15-20)
+            s["games_20"] = s.get("games_20", 0) + 1
+        elif (p.minutes or 0) >= 15 * 60:
+            s["games_15"] = s.get("games_15", 0) + 1
         s["pts"] += p.pts
         s["reb"] += p.reb
         s["oreb"] += p.oreb_stat
@@ -26857,6 +26864,23 @@ def build_season_sections(entries: List[Dict],
         # award score, a 25-win team's star ~-2, so standings break close races.
         team_win_pct = {row["team"]: row["pct"] for row in standings}
 
+        # The NBA's 65-game rule (from 2023-24): MVP, DPOY, All-NBA, All-Defensive, Sixth Man, Most Improved and Clutch need 65 games of
+        # 20+ minutes, two of 15-20 minutes allowed. Mid-season a player stays in the races until he can no longer reach 65.
+        # Totals saved before games of 20+ minutes were counted fall back to plain games played.
+        def award_games(stats: Dict) -> int:
+            if "games_20" not in stats and "games_15" not in stats:
+                return stats.get("games", 0)
+            return stats.get("games_20", 0) + min(AWARD_SHORT_GAMES, stats.get("games_15", 0))
+
+        def award_eligible(item) -> bool:
+            row = next((r for r in standings if r["team"] == item[0]), None)
+            played = (row["wins"] + row["losses"]) if row else AWARD_SEASON_GAMES
+            return award_games(item[2]) + max(0, AWARD_SEASON_GAMES - played) >= AWARD_MIN_GAMES
+
+        def award_pool(items):
+            pool = [it for it in items if award_eligible(it)]
+            return pool or list(items)   # a short or odd season where nobody qualifies: everyone stays in
+
         # The standings credit goes to ONE player per team (the team's best by award score); his teammates only get a small share of it,
         # so a good team's second and third stars are not carried up the MVP / All-NBA ballots by the same win total.
         TEAMMATE_STANDINGS_SHARE = 0.15
@@ -26873,14 +26897,14 @@ def build_season_sections(entries: List[Dict],
             return bonus
 
         # MVP comes from the playoff teams (top 8 in a conference), same pool as All-NBA.
-        mvp_pool = [item for item in all_players if item[0] in all_nba_eligible_teams] or all_players
+        mvp_pool = award_pool([item for item in all_players if item[0] in all_nba_eligible_teams] or all_players)
         def mvp_key(item):
             return award_score(item) + item[2].get("plus_minus", 0) / max(1, item[2].get("games", 1)) * 0.05 + standings_bonus(item[0], 10.0, item)
 
         mvp = max(mvp_pool, key=mvp_key)
         scorer = max(all_players, key=lambda item: item[2].get("pts", 0) / max(1, item[2].get("games", 1)))
         passer = max(all_players, key=lambda item: item[2].get("ast", 0) / max(1, item[2].get("games", 1)))
-        defenders = sorted(all_players, key=defensive_score, reverse=True)
+        defenders = sorted(award_pool(all_players), key=defensive_score, reverse=True)
 
         # The two award races shown on the Season tab: the top five right now, re-ranked after every game.
         team_gp = {row["team"]: row["wins"] + row["losses"] for row in standings}
@@ -26917,12 +26941,12 @@ def build_season_sections(entries: List[Dict],
                     for i, it in enumerate(sorted(rookie_pool, key=roy_key, reverse=True)[:5], start=1)],
             # Most Improved: the year's real top-5 vote-getters (or the five biggest improvers), ranked by how much better than last season
             "mip": [{"rank": i, "player": it[1], "team": it[0], "stats": mip_line(it[2], prev)}
-                    for i, (it, prev) in enumerate(mip_candidates([x for x in all_players if not _is_rookie(x)], in_race)[:5], start=1)],
+                    for i, (it, prev) in enumerate(mip_candidates([x for x in all_players if not _is_rookie(x)], lambda x: in_race(x) and award_eligible(x))[:5], start=1)],
         }
         if races_only:
             return {"_season_races": season_races}
         all_nba = sorted(
-            [item for item in all_players if item[0] in all_nba_eligible_teams],
+            award_pool([item for item in all_players if item[0] in all_nba_eligible_teams]),
             key=lambda item: award_score(item) + item[2].get("plus_minus", 0) / max(1, item[2].get("games", 1)) * 0.03 + standings_bonus(item[0], 8.0, item),
             reverse=True,
         )
@@ -26945,7 +26969,7 @@ def build_season_sections(entries: List[Dict],
             return stats.get("starts", 0) / max(1, stats.get("games", 1))
 
         bench_pool = [
-            item for item in all_players
+            item for item in award_pool(all_players)
             if item[2].get("games", 0) >= 30
             and started_share(item[2]) <= 0.34
             and item[2].get("minutes", 0) / 60 / max(1, item[2].get("games", 1)) >= 14
@@ -26973,7 +26997,7 @@ def build_season_sections(entries: List[Dict],
         # the Clutch Player award began in 2022-23: a season made only of teams from before 2023 does not give one
         team_years = [int(str(row.get("team", ""))[:4]) for row in standings if str(row.get("team", ""))[:4].isdigit()]
         pre_clutch_award_era = bool(team_years) and len(team_years) == len(standings) and max(team_years) < 2023
-        for item in ([] if pre_clutch_award_era else all_players):
+        for item in ([] if pre_clutch_award_era else award_pool(all_players)):
             line = fourth_quarter_line(item[2])
             if line and line["games"] >= 30 and line["mpg"] >= 5.0 and line["ts"] >= 0.54:
                 clutch_rows.append((line["ppg"] * (1.0 + (line["ts"] - 0.56)), line, item))
@@ -27134,7 +27158,7 @@ def build_season_sections(entries: List[Dict],
                     all_rookie_rows.append({"award": label, "player": f"{idx}. {name}", "team": team_name, "stats": stat_line(team_name, stats)})
 
         # Most Improved Player: the best of the year's top-5 candidates (listed right after Rookie of the Year / DPOY)
-        mip_list = mip_candidates([x for x in all_players if not _is_rookie(x)], in_race)
+        mip_list = mip_candidates([x for x in all_players if not _is_rookie(x)], lambda x: in_race(x) and award_eligible(x))
         if mip_list:
             (mip_team, mip_name, mip_stats), mip_prev = mip_list[0]
             after = "Rookie of the Year" if any(a[0] == "Rookie of the Year" for a in awards) else "DPOY"
