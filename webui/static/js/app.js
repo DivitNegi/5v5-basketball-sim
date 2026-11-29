@@ -3141,7 +3141,7 @@ function ppPlayTypes(d) {
     fin && fin.total ? ppBreakdownTable(fin, "Finish", `every shot once, by how it ended: the same iso drive counts here as Drive.${pt.total > fin.total ? ` ${pt.total - fin.total} of his ${pt.total} shots are from games played before finishes were recorded, so this table counts ${fin.total}.` : ""}`) : h("div", { class: "muted", style: { marginTop: "14px" } }, "Shot finishes are recorded for games played from now on.")];
   const createdView = () => [
     h("h4", { class: "pp-sub" }, "Points created · every play he finished, with a shot or an assist"),
-    cr && cr.total && cr.assists ? ppCreatedTable(cr) : h("div", { class: "muted" }, "Assists by play type are recorded for games played from now on.")];
+    cr && cr.total && cr.assists ? ppCreatedTable(cr, d.games || 0) : h("div", { class: "muted" }, "Assists by play type are recorded for games played from now on.")];
   const show = (mode) => {
     const seg = h("div", { class: "seg small", style: { marginBottom: "10px" } }, [["points", "Points"], ["created", "Pts created"]].map(([k, label]) =>
       h("button", { class: k === mode ? "on" : "", onclick: () => show(k) }, label)));
@@ -3151,7 +3151,7 @@ function ppPlayTypes(d) {
   return wrap;
 }
 // Pts created by play type: plays = his shots + his assists on that play, points = his field-goal points + the points off his assists
-function ppCreatedTable(cr) {
+function ppCreatedTable(cr, games = 0) {
   const used = cr.rows.filter((r) => r.plays).sort((a, b) => b.plays - a.plays);
   const maxFreq = Math.max(...used.map((r) => r.freq || 0), 1);
   const detail = cr.detail || {};
@@ -3159,18 +3159,15 @@ function ppCreatedTable(cr) {
     return h("td", { class: dv == null ? "" : dv >= 0.05 ? "pm-pos" : dv <= -0.05 ? "pm-neg" : "" }, dv == null ? "–" : `${dv >= 0 ? "+" : "−"}${Math.abs(dv).toFixed(2)}`); };
   const bar = (freq, max) => h("div", { class: "pt-bar" }, h("span", { style: { width: `${(100 * (freq || 0) / max).toFixed(0)}%` } }), h("b", {}, `${(freq ?? 0).toFixed(1)}%`));
   const open = new Set();
-  // a play type's plays, opened under its row: his shots by finish, his assists by how the shot he set up finished, and who scored them
+  // a play type's assists, opened under its row: who he set up on that play, most assists first, and the points off them
   const subTable = (r, dt) => {
-    const mf = Math.max(...dt.rows.map((x) => x.freq || 0), 1);
+    const tot = dt.to.reduce((x, t) => x + t[1], 0);
     return h("div", {},
-      h("div", { class: "pp-sub", style: { margin: "4px 2px 6px", fontSize: "13px" } }, `How his ${r.label.toLowerCase()} plays ended`),
+      h("div", { class: "pp-sub", style: { margin: "4px 2px 6px", fontSize: "13px" } }, `Who he assisted on ${r.label.toLowerCase()} · ${tot} assist${tot === 1 ? "" : "s"}`),
       h("div", { class: "table-wrap" }, h("table", { class: "stats" },
-        h("thead", {}, h("tr", {}, ["How it ended", "Share", "Plays", "PTS", "PPP", "League PPP", "vs league", "League share"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
-        h("tbody", {}, dt.rows.map((x) => h("tr", {}, h("td", { class: "l" }, x.label), h("td", { class: "l" }, bar(x.freq, mf)), h("td", {}, x.plays), h("td", {}, x.pts),
-          h("td", { class: "pts" }, x.ppp.toFixed(2)), h("td", { class: "muted" }, x.league_ppp == null ? "–" : x.league_ppp.toFixed(2)), vsCell(x.ppp, x.league_ppp),
-          h("td", { class: "muted" }, x.league_freq == null ? "–" : `${x.league_freq.toFixed(1)}%`)))))),
-      dt.to && dt.to.length ? h("div", { class: "muted", style: { fontSize: "12.5px", margin: "8px 2px 0" } },
-        `Assists went to: ${dt.to.map(([n, a, p]) => `${n} ${a} (${p} pts)`).join(" · ")}`) : null);
+        h("thead", {}, h("tr", {}, ["Teammate", "Share of these assists", "AST", "PTS off them", "A game"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
+        h("tbody", {}, dt.to.map(([name, ast, pts]) => h("tr", {}, h("td", { class: "l" }, h("div", { class: "pcell" }, faceEl(name), h("span", { class: "pname" }, name))),
+          h("td", { class: "l" }, bar(100 * ast / tot, 100 * dt.to[0][1] / tot)), h("td", {}, ast), h("td", {}, pts), h("td", {}, games ? (ast / games).toFixed(1) : "–")))))));
   };
   const toggle = (r, tr) => {
     const next = tr.nextElementSibling;
@@ -3179,8 +3176,8 @@ function ppCreatedTable(cr) {
     tr.firstChild.textContent = `${open.has(r.key) ? "▾" : "▸"} ${r.label}`;
   };
   const row = (r) => {
-    const dt = detail[r.key];
-    const tr = h("tr", dt ? { class: "clickable", title: `How his ${r.label.toLowerCase()} plays ended`, onclick: () => toggle(r, tr) } : {},
+    const dt = detail[r.key] && detail[r.key].to && detail[r.key].to.length ? detail[r.key] : null;
+    const tr = h("tr", dt ? { class: "clickable", title: `Who he assisted on ${r.label.toLowerCase()}`, onclick: () => toggle(r, tr) } : {},
       h("td", { class: "l" }, dt ? `▸ ${r.label}` : r.label), h("td", { class: "l" }, bar(r.freq, maxFreq)),
       h("td", {}, r.shots), h("td", {}, r.ast), h("td", {}, r.plays), h("td", {}, r.own), h("td", {}, r.ast_pts), h("td", {}, r.pts),
       h("td", { class: "pts" }, r.ppp == null ? "–" : r.ppp.toFixed(2)), h("td", { class: "muted" }, r.league_ppp == null ? "–" : r.league_ppp.toFixed(2)),
@@ -3193,7 +3190,7 @@ function ppCreatedTable(cr) {
     h("td", { class: "pts" }, cr.ppp == null ? "–" : cr.ppp.toFixed(2)), h("td", { class: "muted" }, cr.league_ppp == null ? "–" : cr.league_ppp.toFixed(2)),
     vsCell(cr.ppp, cr.league_ppp), h("td", { class: "muted" }, "100%"));
   return h("div", {},
-    h("div", { class: "muted", style: { margin: "2px 2px 10px", fontSize: "12.5px" } }, `${cr.total} plays (${cr.total - cr.assists} shots, ${cr.assists} assists) · ${cr.ppp != null ? cr.ppp.toFixed(2) : "–"} points per play${cr.league_ppp != null ? ` (league ${cr.league_ppp.toFixed(2)})` : ""}. An assist counts under the play he ran: a kick-out off his drive is Off the dribble, a pass to his screener is Pick & roll, an entry pass to a teammate who then makes his own play (iso, post-up, move off the dribble) is a set play. Click a play type to see how those plays ended. PPP is points per play (free throws not included); green / red = better / worse than the league.`),
+    h("div", { class: "muted", style: { margin: "2px 2px 10px", fontSize: "12.5px" } }, `${cr.total} plays (${cr.total - cr.assists} shots, ${cr.assists} assists) · ${cr.ppp != null ? cr.ppp.toFixed(2) : "–"} points per play${cr.league_ppp != null ? ` (league ${cr.league_ppp.toFixed(2)})` : ""}. An assist counts under the play he ran: a kick-out off his drive is Off the dribble, a pass to his screener is Pick & roll, an entry pass to a teammate who then makes his own play (iso, post-up, move off the dribble) is a set play. Click a play type to see who he assisted on it. PPP is points per play (free throws not included); green / red = better / worse than the league.`),
     h("div", { class: "table-wrap" }, h("table", { class: "stats" },
       h("thead", {}, h("tr", {}, ["Play type", "Share of his plays", "Shots", "AST", "Plays", "His PTS", "AST PTS", "PTS created", "PPP", "League PPP", "vs league", "League share"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
       h("tbody", {}, ...used.map(row), total))));

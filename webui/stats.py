@@ -131,35 +131,12 @@ def _pta_play(st, play):
 
 
 def created_detail(mine, pool):
-    """For each play type in Pts created: how those plays ended, his own shots by finish and his assists by the finish of the shot he set
-    up, each with points per play next to the league on the same play, plus who his assists went to."""
-    labels = dict(FINISH_LABELS)
+    """For each play type in Pts created: who his assists on that play went to, most first, with the points off them."""
     out = {}
     for play, _label in PLAY_LABELS:
-        lg = {}
-        for st in pool:
-            for f, v in _finishes_in_play(st, play)["analytics"]["fin"].items():
-                x = lg.setdefault(("shot", f), [0, 0]); x[0] += v.get("fga", 0); x[1] += v.get("pts", 0)
-            for f, v in _pta_play(st, play)["fin"].items():
-                x = lg.setdefault(("ast", f), [0, 0]); x[0] += v["ast"]; x[1] += v["pts"]
-        rows = []
-        for f, v in _finishes_in_play(mine, play)["analytics"]["fin"].items():
-            if v.get("fga", 0):
-                rows.append(("shot", f, v.get("fga", 0), v.get("pts", 0)))
-        a = _pta_play(mine, play)
-        for f, v in a["fin"].items():
-            if v["ast"]:
-                rows.append(("ast", f, v["ast"], v["pts"]))
-        total = sum(r[2] for r in rows)
-        if not total:
-            continue
-        lt = sum(x[0] for x in lg.values())
-        out[play] = {"total": total, "rows": [
-            {"kind": kind, "label": f"{'His shot' if kind == 'shot' else 'Assist'}: {labels.get(f, f)}", "plays": n, "pts": p, "ppp": round(p / n, 2),
-             "freq": round(100 * n / total, 1), "league_ppp": round(lg[(kind, f)][1] / lg[(kind, f)][0], 2) if lg.get((kind, f), [0])[0] else None,
-             "league_freq": round(100 * lg[(kind, f)][0] / lt, 1) if lt and lg.get((kind, f)) else None}
-            for kind, f, n, p in sorted(rows, key=lambda r: -r[2])],
-            "to": sorted(([name, c["ast"], c["pts"]] for name, c in a["to"].items()), key=lambda r: -r[1])}
+        to = _pta_play(mine, play)["to"]
+        if to:
+            out[play] = {"to": sorted(([name, c["ast"], c["pts"]] for name, c in to.items() if c["ast"]), key=lambda r: (-r[1], -r[2]))}
     return out
 
 
