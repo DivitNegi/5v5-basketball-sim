@@ -12569,12 +12569,27 @@ def shot_region(shot_type: str) -> str:
     return {"rim": "paint", "dunk": "paint", "post": "post", "post_fade": "post", "mid": "mid", "three": "three"}.get(shot_type, "paint")
 
 
+def passer_play_type(shot_play: str, tags) -> str:
+    """The play the passer ran on an assisted shot: a kick-out off his drive is his drive (off the dribble), a pick-and-roll pass to the
+    popper or roller is his pick and roll; otherwise the shot's own play (transition, cut, post, extra pass on a spot-up...)."""
+    tags = set(tags or ())
+    if tags & {"drive_kick", "handle_combo_pass"}:
+        return "dribble"
+    if "pnr_catch_shoot" in tags:
+        return "pnr"
+    return shot_play
+
+
 def record_assist(passer: Player, team: Team, points_created: int):
     emit_broadcast("assist", passer=passer)
     passer.ast += 1
     passer.assist_pts_created = getattr(passer, "assist_pts_created", 0) + points_created
     _bump(analytics_of(passer), "ast_pts", points_created)
     scorer = getattr(team, "_last_fg_scorer", None)
+    if scorer is not None and scorer is not passer and getattr(scorer, "_pt_last", None):
+        # points created by play type: the assist counts under the play the passer ran (Play types tab, "Pts created")
+        pa = analytics_of(passer).setdefault("pta", {}).setdefault(passer_play_type(scorer._pt_last[1], getattr(scorer, "_pt_tags", set())), {})
+        _bump(pa, "ast"); _bump(pa, "pts", points_created)
     if scorer is not None and scorer is not passer:
         _bump(analytics_of(passer).setdefault("ast_to", {}), scorer.name)
         region = getattr(team, "_last_fg_region", None) or "paint"
@@ -13305,6 +13320,7 @@ def analytics_shot(player: Player, shot_type: str, context: str, made: bool):
             player._shot_dribbled = dribbled
             player._pbp_play = None
             player._pt_last = (shot_type, play, fin)
+            player._pt_tags = set(str(context or "").split("|"))   # for crediting an assist on this shot to the passer's play type
     global CURRENT_SHOT_FINISH
     CURRENT_SHOT_FINISH = fin   # the make / miss line follows it (no "catches" on a pull-up, no "pulls up" on a catch-and-shoot)
     fn = a.setdefault("fin", {}).setdefault(fin, {})

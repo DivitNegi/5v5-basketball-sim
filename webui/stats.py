@@ -101,6 +101,42 @@ def _finishes_in_play(st, play):
     return {"analytics": {"fin": fin}}
 
 
+def _created(st):
+    """{play: {shots, ast, plays, pts}}: his shots and his assists on each play type, and the points from both (his FG points + points off
+    his assists)."""
+    out = {}
+    for k, v in _merged(st, "pt").items():
+        o = out.setdefault(k, {"shots": 0, "ast": 0, "plays": 0, "pts": 0, "own": 0, "ast_pts": 0})
+        o["shots"] += v.get("fga", 0); o["own"] += v.get("pts", 0)
+    for k, v in (((st or {}).get("analytics") or {}).get("pta") or {}).items():
+        o = out.setdefault(PLAY_ALIASES.get(k, k), {"shots": 0, "ast": 0, "plays": 0, "pts": 0, "own": 0, "ast_pts": 0})
+        o["ast"] += v.get("ast", 0); o["ast_pts"] += v.get("pts", 0)
+    for o in out.values():
+        o["plays"] = o["shots"] + o["ast"]
+        o["pts"] = o["own"] + o["ast_pts"]
+    return out
+
+
+def created_breakdown(mine, pool):
+    """His plays by play type counting his assists too (Pts created), next to the league's points per play and share on the same play."""
+    league = {}
+    for st in pool:
+        for k, v in _created(st).items():
+            lg = league.setdefault(k, [0, 0])
+            lg[0] += v["plays"]; lg[1] += v["pts"]
+    lt = sum(x[0] for x in league.values())
+    me = _created(mine)
+    total = sum(v["plays"] for v in me.values())
+    rows = []
+    for k, label in PLAY_LABELS:
+        v = me.get(k) or {"shots": 0, "ast": 0, "plays": 0, "pts": 0, "own": 0, "ast_pts": 0}
+        lf, lp = league.get(k, [0, 0])
+        rows.append({"key": k, "label": label, **v, "ppp": round(v["pts"] / v["plays"], 2) if v["plays"] else None,
+                     "freq": round(100 * v["plays"] / total, 1) if total else None, "league_ppp": round(lp / lf, 2) if lf else None,
+                     "league_freq": round(100 * lf / lt, 1) if lt else None})
+    return {"rows": rows, "total": total, "assists": sum(v["ast"] for v in me.values())}
+
+
 def finishes_by_play(mine, pool):
     """For each play type he ran: how those shots finished, next to how the league's shots on the same play finished."""
     out = {}
@@ -139,6 +175,7 @@ def play_type_breakdown(mine, pool, key="pt", labels=None):
 ANALYTICS = {
     "onoff": "Team offense and defense per 100 possessions with him on the floor and on the bench. Possessions are the team's, split by his share of the minutes.",
     "playtypes": "Click a player to see his full play-type breakdown: how often he runs each play, how well, and how that compares with the league.",
+    "playcreated": "Points created by play type: every play he finished, with a shot or with a pass for an assist. Pts = his points + the points off his assists; PPP = points per play. Click a player for his breakdown next to the league.",
     "finishes": "How each shot ended (off the dribble, catch and shoot, driving layup, floater, dunk, post move, putback): made/attempts, FG% and points per shot. Rank by PPS to see who is most efficient at each finish.",
     "clutch": "Last five minutes of the 4th quarter or overtime with the score within five. Season totals, not per game: clutch samples are small.",
     "xfg": "Every shot carries the make chance the engine rolled. Expected points add those up; the gap to the points he really scored is shot-making above or below expected.",
@@ -169,6 +206,7 @@ def analytics_table(kind, players, teams, team_filter, result):
     cols = {
         "onoff": ["GP", "MIN", "ON ORtg", "ON DRtg", "ON NET", "OFF ORtg", "OFF DRtg", "OFF NET", "NET SWING", "+/-"],
         "playtypes": ["Shots"] + PLAY_SHORT,
+        "playcreated": ["Plays"] + PLAY_SHORT,
         "finishes": ["Shots"] + FINISH_SHORT,   # made/attempts · FG% on each play type; the full breakdown is in his pop-up
         "clutch": ["GP", "MIN", "PTS", "FG", "FGA", "FG%", "3P", "3PA", "3P%", "FT", "FTA", "FT%", "TS%", "AST", "TOV", "+/-"],
         "xfg": ["Shots", "xPTS", "PTS", "PTS vs exp", "per 100 shots", "xeFG%", "eFG%"],
@@ -176,14 +214,14 @@ def analytics_table(kind, players, teams, team_filter, result):
     }[kind]
     result["columns"] = ["Team", "Player"] + cols
     # whole-number totals (not per-game averages): shown without a decimal
-    result["open_tab"] = "playtypes" if kind in ("playtypes", "finishes") else None   # clicking a player opens his pop-up on this tab
-    result["counts"] = {"onoff": [], "playtypes": ["Shots"], "finishes": ["Shots"], "xfg": ["Shots", "PTS"], "assists": ["AST"],
+    result["open_tab"] = "playtypes" if kind in ("playtypes", "finishes", "playcreated") else None   # clicking a player opens his pop-up on this tab
+    result["counts"] = {"onoff": [], "playtypes": ["Shots"], "playcreated": ["Plays"], "finishes": ["Shots"], "xfg": ["Shots", "PTS"], "assists": ["AST"],
                         "clutch": ["PTS", "FG", "FGA", "3P", "3PA", "FT", "FTA", "AST", "TOV", "+/-"]}[kind]
     shots = lambda st: sum(v.get("fga", 0) for v in ((st.get("analytics") or {}).get("pt") or {}).values())
     for tn, pp in players.items():
         if team_filter not in ("All teams", tn):
             continue
-        if kind in ("playtypes", "finishes"):
+        if kind in ("playtypes", "finishes", "playcreated"):
             pp = dict(sorted(pp.items(), key=lambda kv: -shots(kv[1])))
         tt = teams.get(tn, {}) or {}
         other = next((v for k, v in teams.items() if k != tn), {}) or {}
@@ -218,6 +256,14 @@ def analytics_table(kind, players, teams, team_filter, result):
                         m, a2, pts = v.get("fgm", 0), v.get("fga", 0), v.get("pts", 0)
                         return f"{m}/{a2} · {100 * m / a2:.0f}% · {pts / a2:.2f} PPS" if a2 else "0/0 · —"
                     add([total] + [pair(k) for k, _ in PLAY_LABELS])
+            elif kind == "playcreated":   # plays he finished (shots + assists) and the points they produced, per play type
+                cr = _created(st)
+                total = sum(v["plays"] for v in cr.values())
+                if total:
+                    def cell(k):
+                        v = cr.get(k)
+                        return f"{v['pts']} pts · {v['plays']} play{'' if v['plays'] == 1 else 's'} · {v['pts'] / v['plays']:.2f} PPP" if v and v["plays"] else "0 plays · —"
+                    add([total] + [cell(k) for k, _ in PLAY_LABELS])
             elif kind == "finishes":   # one row per player who took a shot: how his shots ended
                 fin = _merged(st, "fin")
                 total = sum(v.get("fga", 0) for v in fin.values())
@@ -254,7 +300,7 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
     if source not in data:
         source = next(iter(data), "Live")
     players, teams = data.get(source, ({}, {}))
-    result = {"sources": list(data), "source": source, "teams": list(players), "columns": [], "rows": [], "gp": []}
+    result = {"sources": list(data), "source": source, "teams": list(players), "columns": [], "rows": [], "gp": [], "kind": kind}
     if kind == "reports":
         result["reports"] = {k: v for k, v in sec.items() if isinstance(v, str) and v.strip()}
         return result
@@ -572,7 +618,8 @@ def player_detail(runner, source, team, name, group="all"):
             "fine": fine_me, "fine_avg": fine_avg,
             "play_types": play_type_breakdown(mine, [s for _, _, s in pool]),
             "finish_types": play_type_breakdown(mine, [s for _, _, s in pool], "fin", FINISH_LABELS),
-            "finish_by_play": finishes_by_play(mine, [s for _, _, s in pool])}
+            "finish_by_play": finishes_by_play(mine, [s for _, _, s in pool]),
+            "play_created": created_breakdown(mine, [s for _, _, s in pool])}
 
 
 

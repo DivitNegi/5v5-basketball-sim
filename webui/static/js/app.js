@@ -3130,13 +3130,47 @@ function ppPlayTypes(d) {
   const pt = d.play_types;
   if (!pt || !pt.total) return h("div", { class: "pp-games" }, h("div", { class: "empty" }, "No play-type data for these games. It is recorded for games played since the analytics update."));
   const fin = d.finish_types;
-  return h("div", { class: "pp-games" },
+  const cr = d.play_created;
+  // Points (his own shots) or Pts created (every play he finished, his passes for an assist included)
+  const wrap = h("div", { class: "pp-games" });
+  const pointsView = () => [
     h("h4", { class: "pp-sub" }, "Play types · what play set the shot up"),
     ppBreakdownTable(pt, "Play type", `most-used play first. An isolation that ends in a drive counts here as Isolation.${d.finish_by_play && Object.keys(d.finish_by_play).length ? " Click a play type to see how those shots finished." : ""}`,
       { sub: d.finish_by_play || {} }),
     fin && fin.total ? h("h4", { class: "pp-sub", style: { marginTop: "18px" } }, "How his shots finished · whatever the play") : null,
-    fin && fin.total ? ppBreakdownTable(fin, "Finish", `every shot once, by how it ended: the same iso drive counts here as Drive.${pt.total > fin.total ? ` ${pt.total - fin.total} of his ${pt.total} shots are from games played before finishes were recorded, so this table counts ${fin.total}.` : ""}`) : h("div", { class: "muted", style: { marginTop: "14px" } }, "Shot finishes are recorded for games played from now on."));
+    fin && fin.total ? ppBreakdownTable(fin, "Finish", `every shot once, by how it ended: the same iso drive counts here as Drive.${pt.total > fin.total ? ` ${pt.total - fin.total} of his ${pt.total} shots are from games played before finishes were recorded, so this table counts ${fin.total}.` : ""}`) : h("div", { class: "muted", style: { marginTop: "14px" } }, "Shot finishes are recorded for games played from now on.")];
+  const createdView = () => [
+    h("h4", { class: "pp-sub" }, "Points created · every play he finished, with a shot or an assist"),
+    cr && cr.total && cr.assists ? ppCreatedTable(cr) : h("div", { class: "muted" }, "Assists by play type are recorded for games played from now on.")];
+  const show = (mode) => {
+    const seg = h("div", { class: "seg small", style: { marginBottom: "10px" } }, [["points", "Points"], ["created", "Pts created"]].map(([k, label]) =>
+      h("button", { class: k === mode ? "on" : "", onclick: () => show(k) }, label)));
+    wrap.replaceChildren(seg, ...(mode === "created" ? createdView() : pointsView()));
+  };
+  show("points");
+  return wrap;
 }
+// Pts created by play type: plays = his shots + his assists on that play, points = his field-goal points + the points off his assists
+function ppCreatedTable(cr) {
+  const used = cr.rows.filter((r) => r.plays).sort((a, b) => b.plays - a.plays);
+  const maxFreq = Math.max(...used.map((r) => r.freq || 0), 1);
+  const totPts = used.reduce((a, r) => a + r.pts, 0);
+  const row = (r) => {
+    const dv = r.ppp != null && r.league_ppp != null ? r.ppp - r.league_ppp : null;
+    return h("tr", {}, h("td", { class: "l" }, r.label),
+      h("td", { class: "l" }, h("div", { class: "pt-bar" }, h("span", { style: { width: `${(100 * (r.freq || 0) / maxFreq).toFixed(0)}%` } }), h("b", {}, `${(r.freq ?? 0).toFixed(1)}%`))),
+      h("td", {}, r.shots), h("td", {}, r.ast), h("td", {}, r.plays), h("td", {}, r.own), h("td", {}, r.ast_pts), h("td", {}, r.pts),
+      h("td", { class: "pts" }, r.ppp == null ? "–" : r.ppp.toFixed(2)), h("td", { class: "muted" }, r.league_ppp == null ? "–" : r.league_ppp.toFixed(2)),
+      h("td", { class: dv == null ? "" : dv >= 0.05 ? "pm-pos" : dv <= -0.05 ? "pm-neg" : "" }, dv == null ? "–" : `${dv >= 0 ? "+" : "−"}${Math.abs(dv).toFixed(2)}`),
+      h("td", { class: "muted" }, r.league_freq == null ? "–" : `${r.league_freq.toFixed(1)}%`));
+  };
+  return h("div", {},
+    h("div", { class: "muted", style: { margin: "2px 2px 10px", fontSize: "12.5px" } }, `${cr.total} plays (${cr.total - cr.assists} shots, ${cr.assists} assists) · ${(totPts / cr.total).toFixed(2)} points per play. An assist counts under the play he ran: a kick-out off his drive is Off the dribble, a pass to his screener is Pick & roll. PPP is points per play (free throws not included); green / red = better / worse than the league.`),
+    h("div", { class: "table-wrap" }, h("table", { class: "stats" },
+      h("thead", {}, h("tr", {}, ["Play type", "Share of his plays", "Shots", "AST", "Plays", "His PTS", "AST PTS", "PTS created", "PPP", "League PPP", "vs league", "League share"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
+      h("tbody", {}, used.map(row)))));
+}
+
 // one breakdown table (play types or finishes): share bar, makes / attempts, points per shot and the league on the same row
 // opts.sub: {row key: breakdown} -- clicking that row opens its breakdown (how that play type's shots finished) right under it
 function ppBreakdownTable(pt, firstCol, blurb, opts = {}) {
@@ -3345,18 +3379,24 @@ function renderStatsInto(root, data, opts = {}) {
   const LABEL_COLS = ["Opponent", "Play type", "To", "Top play"];   // text columns: never a "rank by" choice
   const isPair = (i) => data.rows.some((r) => typeof r[i] === "string" && r[i].includes("·"));
   const hasPps = (i) => data.rows.some((r) => typeof r[i] === "string" && r[i].includes("PPS"));
+  const hasPpp = (i) => data.rows.some((r) => typeof r[i] === "string" && r[i].includes("PPP"));   // "pts · plays · PPP" cells (points created)
   const rankCols = cols.slice(2).filter((c) => !LABEL_COLS.includes(c))
-    .flatMap((c) => { const i = cols.indexOf(c); return isPair(i) ? ["attempts", "makes", "FG%", ...(hasPps(i) ? ["PPS (efficiency)"] : [])].map((m) => `${c} · ${m}`) : [c]; });
+    .flatMap((c) => { const i = cols.indexOf(c); return isPair(i) ? (hasPpp(i) ? ["plays", "points created", "PPP (efficiency)"] : ["attempts", "makes", "FG%", ...(hasPps(i) ? ["PPS (efficiency)"] : [])]).map((m) => `${c} · ${m}`) : [c]; });
   const maxGp = Math.max(1, ...(data.gp || [1]));
   // qualifiers, NBA-style: 65 of 82 games (scaled to games played) and 15 minutes a game; for short sets (a game, a series) nobody is cut.
   // The defaults only apply to rankings (Rank by, a sorted column, one list); the team view lists full rosters unless you type a minimum.
   const defGp = maxGp >= 10 ? Math.round((65 / 82) * maxGp) : 0, defMpg = maxGp >= 10 ? 15 : 0;
   const hasMpg = Array.isArray(data.mpg) && data.mpg.length === data.rows.length;
-  const shotsColIdx = cols.indexOf("Shots");
+  const playsMode = data.kind === "playcreated";
+  const shotsColIdx = cols.indexOf(playsMode ? "Plays" : "Shots");
   const hasShotFilter = shotsColIdx >= 0 || cols.some((c, i) => i >= 2 && isPair(i));   // play-type style tables: made/attempts cells or a Shots total
   const ranked = st.flat || st.rank !== "Team order" || st.sort.column >= 0;
   const needGp = st.minGp ?? (ranked ? defGp : 0), needMpg = hasMpg && !hasShotFilter ? (st.minMpg ?? (ranked ? defMpg : 0)) : 0;
-  const controls = h("div", { class: "stx-controls" },
+  // Play types: his own shots (Points) or every play he finished, his assists included (Pts created)
+  const ptToggle = ["playtypes", "playcreated"].includes(data.kind) ? h("div", { class: "seg small", style: { alignSelf: "center" } },
+    [["playtypes", "Points"], ["playcreated", "Pts created"]].map(([k, label]) => h("button", { class: data.kind === k ? "on" : "", title: k === "playtypes" ? "His own shots on each play type" : "Every play he finished on each play type: his shots plus his passes for an assist, and the points from both",
+      onclick: () => { if (data.kind !== k) { $("#statsKind").value = k; $("#statsKind").dispatchEvent(new Event("change", { bubbles: true })); } } }, label))) : null;
+  const controls = h("div", { class: "stx-controls" }, ptToggle,
     h("label", {}, h("span", {}, "Find"), h("input", { type: "search", placeholder: "Player name", value: st.search, oninput: (e) => { st.search = e.target.value.toLowerCase(); const pos = e.target.selectionStart; rerender(); const i = $(`#${root.id} .stx-controls input[type=search]`); i.focus(); i.setSelectionRange(pos, pos); } })),
     h("label", {}, h("span", {}, "Rank by"), h("select", { onchange: (e) => { st.rank = e.target.value; st.sort = { column: -1, direction: -1 }; rerender(); } }, ["Team order", ...rankCols].map((c) => h("option", { value: c, selected: c === st.rank }, c)))),
     h("label", { title: `Default ${defGp}: the NBA's 65 of 82 games, scaled to ${maxGp} games. Applies to rankings; the team view shows everyone unless you set it.` },
@@ -3364,16 +3404,16 @@ function renderStatsInto(root, data, opts = {}) {
     hasMpg && !hasShotFilter ? h("label", { title: "Minutes per game. Default 15. Applies to rankings; the team view shows everyone unless you set it." },
       h("span", {}, "Min minutes"), h("input", { type: "number", min: 0, max: 48, value: st.minMpg ?? defMpg, onchange: (e) => { st.minMpg = Math.max(0, Number(e.target.value) || 0); rerender(); } })) : null,
     hasShotFilter ? h("label", { title: "Players with fewer shots drop out. Ranking or sorting by a play type counts his attempts in that play type; otherwise his total shots." },
-      h("span", {}, "Min shots"), h("input", { type: "number", min: 0, value: st.minShots, onchange: (e) => { st.minShots = Math.max(0, Number(e.target.value) || 0); rerender(); } })) : null,
+      h("span", {}, playsMode ? "Min plays" : "Min shots"), h("input", { type: "number", min: 0, value: st.minShots, onchange: (e) => { st.minShots = Math.max(0, Number(e.target.value) || 0); rerender(); } })) : null,
     h("label", { class: "chk" }, h("input", { type: "checkbox", checked: st.flat, onchange: (e) => { st.flat = e.target.checked; rerender(); } }), h("span", {}, "One list (no team groups)")),
     h("span", { class: "stx-hint" }, `${maxGp > 1 ? `${maxGp} games played · ` : ""}${ranked && (needGp || needMpg) ? `ranked: ${[needGp ? `${needGp}+ games` : "", needMpg ? `${needMpg}+ min` : ""].filter(Boolean).join(", ")} · ` : ""}click a column to sort`));
   let items = data.rows.map((r, i) => ({ r, gp: data.gp?.[i] ?? maxGp, mpg: hasMpg ? data.mpg[i] : 48 }))
     .filter((x) => x.gp >= needGp && x.mpg >= needMpg && (!st.search || String(x.r[1]).toLowerCase().includes(st.search)));
-  const pairRank = st.sort.column < 0 && st.rank.match(/^(.*) · (attempts|makes|FG%|PPS \(efficiency\))$/);
+  const pairRank = st.sort.column < 0 && st.rank.match(/^(.*) · (attempts|makes|FG%|PPS \(efficiency\)|plays|points created|PPP \(efficiency\))$/);
   const colIdx = st.sort.column >= 0 ? st.sort.column : (st.rank !== "Team order" ? cols.indexOf(pairRank ? pairRank[1] : st.rank) : -1);
   const dirn = st.sort.column >= 0 ? st.sort.direction : -1;
   // a "made/attempts · FG%" cell: rank by attempts, makes or FG% (FG% needs a real sample: 15% of the column's most attempts, at least 3)
-  const pairParts = (v) => { const m = String(v ?? "").match(/(\d+)\/(\d+)/); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
+  const pairParts = (v) => { const m = String(v ?? "").match(/(\d+)\/(\d+)/) || String(v ?? "").match(/(\d+) pts · (\d+) plays?/); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
   // Min shots: his attempts in the play type being ranked or sorted (a made/attempts column), else his total shots
   const shotCountCol = colIdx >= 2 && isPair(colIdx) ? colIdx : shotsColIdx;
   if (hasShotFilter && st.minShots > 0 && shotCountCol >= 0) {
@@ -3384,8 +3424,8 @@ function renderStatsInto(root, data, opts = {}) {
   const valOf = (v) => {
     if (!pairRank) return numOf(v);
     const [m, a] = pairParts(v);
-    if (pairRank[2].startsWith("PPS")) { const pp = String(v ?? "").match(/([\d.]+) PPS/); return pp && a >= minAtt ? Number(pp[1]) : -1e9; }
-    return pairRank[2] === "attempts" ? a : pairRank[2] === "makes" ? m : (a >= minAtt ? m / a : -1e9);
+    if (pairRank[2].startsWith("PPS") || pairRank[2].startsWith("PPP")) { const pp = String(v ?? "").match(/([\d.]+) PP[SP]/); return pp && a >= minAtt ? Number(pp[1]) : -1e9; }
+    return pairRank[2] === "attempts" || pairRank[2] === "plays" ? a : pairRank[2] === "points created" || pairRank[2] === "makes" ? m : (a >= minAtt ? m / a : -1e9);
   };
   const byCol = (a, b) => dirn * (valOf(a.r[colIdx]) - valOf(b.r[colIdx]));
   // team groups sort by minutes when there are minutes, else by the table's main count (TOTAL, FGA, AST, Shots)
