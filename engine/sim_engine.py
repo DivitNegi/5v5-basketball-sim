@@ -2511,6 +2511,11 @@ def should_print_dribble_chain(shooter, shot_type: str, context: str | None) -> 
     return True
 
 
+# kick-outs and extra passes: a jumper off one of these is shot off the catch (attacking the closeout to the rim is still a drive)
+SPOT_UP_CATCH_CONTEXTS = ("drive_kick", "double_kick", "extra_pass", "extra_pass_open", "double_wide_open", "pnr_catch_shoot", "late_catch_shoot",
+                          "handle_combo_pass", "late_oreb_kickout")
+
+
 FLOATER_FINISHES = [
     "pulls up in the lane and lofts a floater over the big.",
     "throws up a teardrop over the outstretched arm.",
@@ -2786,8 +2791,9 @@ def print_shot_attempt_sequence(shooter, shot_type: str, context: str | None = N
             print(f"{shooter.name} {line}.")
             time.sleep(SLEEP * 0.42)
         return True
-    if is_spot_up_shooter(shooter) and key in ("three", "mid"):
-        # a spot-up shooter's jumper comes off the catch: no dribble moves, no pull-up
+    caught = bool(set(str(context or "").split("|")) & set(SPOT_UP_CATCH_CONTEXTS))
+    if (is_spot_up_shooter(shooter) or caught) and key in ("three", "mid"):
+        # a spot-up shooter's jumper, or any jumper off a kick-out / extra pass, comes off the catch: no dribble moves, no pull-up
         shooter._pbp_play = (shot_type, "spot_up")
         print(f"{shooter.name} " + random.choice([
             "catches it in rhythm and lets it go.", "sets his feet off the catch and fires.", "gets the ball on the move, squares up, and shoots.",
