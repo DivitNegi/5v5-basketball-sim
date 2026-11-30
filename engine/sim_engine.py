@@ -2527,14 +2527,34 @@ FLOATER_FINISHES = [
 
 
 def rim_float_share(shooter) -> float:
-    """How often his rim attempts are floaters / runners (3-10 ft) instead of right at the cup: his real splits, plus Floater Ace."""
+    """How often his rim attempts come from 3-10 ft instead of right at the cup (0-3 ft): his real splits. Floater Ace only adds to the
+    default for a player with no real splits (real splits already hold all his floaters, so it would count them twice)."""
     prof = getattr(shooter, "shot_profile", None) or {}
     close, near = prof.get("r", 0.0), prof.get("s", 0.0)
-    share = near / (close + near) if close + near > 0.05 else DEFAULT_FLOAT_SHARE
-    share = min(0.92, share / (1 - RIM_PUTBACK_SHARE))
     if getattr(shooter, "name", "") in NO_FLOATER_PLAYERS:
         return 0.0
+    if close + near > 0.05:
+        return min(0.92, (near / (close + near)) / (1 - RIM_PUTBACK_SHARE))
+    share = min(0.92, DEFAULT_FLOAT_SHARE / (1 - RIM_PUTBACK_SHARE))
     return min(0.92, share * (1.0 + 1.5 * STYLE_SHOT_SHARE.get(badge_style_tier(shooter, "floater_ace"), 0.0)))   # Floater Ace: more floaters
+
+
+# A drive finished from 3-10 ft is not always a floater: scoops, finger rolls and reverses that leave from outside the restricted area
+# are layups from there too. This share of them is a floater or runner; Floater Ace raises it (a floater specialist chooses the floater).
+FLOATER_PART_OF_NEAR = 0.45
+
+
+def floater_part_of_near(shooter) -> float:
+    return min(0.95, FLOATER_PART_OF_NEAR * (1.0 + 1.5 * STYLE_SHOT_SHARE.get(badge_style_tier(shooter, "floater_ace"), 0.0)))
+
+
+SHORT_LAYUP_FINISHES = [
+    "takes off a step early and scoops it up off the glass.",
+    "finger-rolls it in off a long stride from the side of the lane.",
+    "goes up early from the lane line and lays it high off the window.",
+    "hangs, switches hands, and spins in a reverse from the block.",
+    "gathers outside the restricted area and lofts a high-arcing layup.",
+]
 
 
 def layup_finish_line(shooter) -> str:
@@ -2542,7 +2562,8 @@ def layup_finish_line(shooter) -> str:
     tok = "rim_float" if random.random() < rim_float_share(shooter) else "rim_close"
     shooter._preset_rim_dist = tok
     if tok == "rim_float":
-        return random.choice(FLOATER_FINISHES)
+        shooter._preset_float_layup = random.random() >= floater_part_of_near(shooter)   # 3-10 ft: a floater, or a layup from out there
+        return random.choice(SHORT_LAYUP_FINISHES if shooter._preset_float_layup else FLOATER_FINISHES)
     handle = getattr(shooter, "ball_handle", 0.0)
     rim = getattr(shooter, "rim_rating", 0.0)
     shot_iq = getattr(shooter, "shot_iq", 0.70)
@@ -13322,6 +13343,9 @@ def analytics_shot(player: Player, shot_type: str, context: str, made: bool):
         dribbled = bool(pbp and pbp[0] == shot_type and pbp[1] in ("dribble", "iso")) or bool(getattr(player, "_reset_dribble", False))
         player._reset_dribble = False
         fin = finish_type_of(shot_type, context, play, dribbled)
+        if fin == "drive_floater" and getattr(player, "_float_layup", False):
+            fin = "drive_layup"   # a layup from 3-10 ft (scoop, finger roll), not a floater
+        player._float_layup = False
         if not made:
             player._shot_dribbled = dribbled
             player._pbp_play = None
@@ -14023,13 +14047,18 @@ def _shot_make_prob_rolled(shooter: Player, defender: Player, shot_type: str,
     if shooter is None:
         return p
     if shot_type != "rim":
-        shooter._preset_rim_dist = None   # a described layup that became another shot type: nothing carries over to his next drive
+        shooter._preset_rim_dist = shooter._preset_float_layup = None   # a described layup that became another shot type: nothing carries over to his next drive
         return max(0.0, min(0.97, p * badge_shot_multiplier(shooter, shot_type, defender)))
     share = rim_float_share(shooter)
     preset = getattr(shooter, "_preset_rim_dist", None)   # decided when the finish was described (layup_finish_line)
     shooter._preset_rim_dist = None
     tok = preset if preset in ("rim_float", "rim_close") else ("rim_float" if random.random() < share else "rim_close")
     shooter._pending_rim_dist = tok
+    float_layup = getattr(shooter, "_preset_float_layup", None)   # decided with the description, else here
+    shooter._preset_float_layup = None
+    if tok == "rim_float" and float_layup is None:
+        float_layup = random.random() >= floater_part_of_near(shooter)
+    shooter._float_layup = bool(tok == "rim_float" and float_layup)   # a 3-10 ft layup: filed as a driving layup, not a floater
     rel = OPEN_FLOATER_RELATIVE_MAKE if getattr(shooter, "shot_quality_mult", 1.0) >= 1.08 else FLOATER_RELATIVE_MAKE
     avg = share * rel + (1 - share)
     # An elite finisher's close-range chance can come out past the cap; whatever the cap cuts goes to his floaters instead, so his
@@ -14038,7 +14067,7 @@ def _shot_make_prob_rolled(shooter: Player, defender: Player, shot_type: str,
     float_p = min(close_p, (p - (1 - share) * close_p) / share) if share > 0 else 0.0
     p = float_p if tok == "rim_float" else close_p
     p *= acrobat_finish_multiplier(shooter, defender, tok)
-    if tok == "rim_float":
+    if tok == "rim_float" and not shooter._float_layup:
         p *= 1.0 + FLOATER_ACE_BONUS.get(badge_tier(shooter, "floater_ace"), 0.0)
     return max(0.0, min(0.97, p))
 
