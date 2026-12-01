@@ -1,0 +1,7 @@
+{
+  // engine/, seasons/ and desktop/ are on the import path at runtime (project_paths.py); tell Pylance so `import sim_engine` resolves
+  "python.analysis.extraPaths": ["engine", "seasons", "desktop"],
+  "python.autoComplete.extraPaths": ["engine", "seasons", "desktop"],
+  "python.defaultInterpreterPath": "C:/Users/divit/OneDrive/Documents/Projects/nba-shot-quality/.venv/Scripts/python.exe",
+  "python.terminal.executeInFileDir": false
+}
