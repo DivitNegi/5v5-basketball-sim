@@ -9382,8 +9382,17 @@ def team_has_real_minutes(team: Team) -> bool:
     return bool(team.roster) and all(getattr(p, "real_mpg", None) for p in team.roster)
 
 
+# Teams whose rotation plays its real per-game minutes (real_minutes.json, Basketball-Reference) instead of the rating-based split.
+REAL_MINUTES_ROTATION_TEAMS = {"1996 Chicago Bulls"}
+
+
 def initialize_minute_targets(team: Team):
     _initialize_minute_targets_core(team)
+    if team.name in REAL_MINUTES_ROTATION_TEAMS:
+        for p in team.roster:
+            real = real_season_mpg(team.name, p.name)
+            if real:
+                p.target_minutes = int(round(real))
     if SEASON_STAR_MINUTES_CAP:
         cap = 37 if team.name == "2018 Oklahoma City Thunder" else int(SEASON_STAR_MINUTES_CAP)
         if team_has_real_minutes(team):
