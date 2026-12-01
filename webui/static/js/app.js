@@ -987,7 +987,8 @@ function renderSeasonBar(state) {
   const pct = p ? Math.min(100, (100 * p.completed) / Math.max(1, p.total)) : (st.ready ? 100 : 0);
   $("#seasonFill").style.width = `${pct}%`;
   $("#seasonProgText").textContent = st.ready ? "Regular season complete. Browse the tabs, or start the play-in and playoffs."
-    : p ? `Game ${p.completed} of ${p.total} (${pct.toFixed(0)}%)` : "Season running…";
+    : p ? `Game ${p.completed} of ${p.total} (${pct.toFixed(0)}%)` : S.active ? "Season starting…"
+    : "No season running. Start one from Custom modes: a full season by year, or pick 30 teams and press Run 30-team season.";
   $("#nextPost").classList.toggle("hidden", !st.ready || S.active);
 }
 
@@ -4150,7 +4151,11 @@ async function boot() {
   }));
   $("#start").addEventListener("click", async () => {
     if(S.mode === "1-on-1") {$('#nav [data-view="one"]').click(); return;}
-    if(S.mode.startsWith("Custom ")) {$('#nav [data-view="modes"]').click(); return;}
+    if(S.mode.startsWith("Custom ")) {   // custom seasons / playoffs start from the team picker, not from here
+      $('#nav [data-view="modes"]').click();
+      toast(S.mode.startsWith("Custom season") ? "Pick 30 teams below (or Select strongest 30), then press Run 30-team season." : "Pick 16 teams below, then start the custom playoffs.", "ok");
+      return;
+    }
     if(S.mode.startsWith("Fantasy draft")) {$('#nav [data-view="draft"]').click();}
     try { await api.post("/api/start", { mode: S.mode, teamA: S.teamA, teamB: S.teamB, rules: S.rules }); }
     catch (err) { toast(err.message, "err"); }
