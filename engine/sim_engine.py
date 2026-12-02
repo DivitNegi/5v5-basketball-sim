@@ -9366,7 +9366,14 @@ def real_season_mpg(team_name: str, player_name: str):
         except Exception:
             raw = {}
         _REAL_MINUTES = {t: {_fold_name(n): m for n, m in pp.items()} for t, pp in raw.items()}
-    return (_REAL_MINUTES.get(team_name) or {}).get(_fold_name(player_name))
+    team_minutes = _REAL_MINUTES.get(team_name) or {}
+    found = team_minutes.get(_fold_name(player_name))
+    if found is None and player_name:   # a short first name in the data (Nic for Nicolas): the only player with his last name
+        last = _fold_name(player_name).split()[-1:]
+        hits = [m for n, m in team_minutes.items() if n.split()[-1:] == last]
+        if len(hits) == 1:
+            found = hits[0]
+    return found
 
 
 def season_minutes_cap(team: Team, player: Player, cap: int) -> int:
@@ -9384,20 +9391,21 @@ def team_has_real_minutes(team: Team) -> bool:
 
 # Teams whose rotation plays its real per-game minutes (real_minutes.json, Basketball-Reference) instead of the rating-based split.
 REAL_MINUTES_ROTATION_TEAMS = {"1996 Chicago Bulls", "1967 Philadelphia 76ers", "2009 Orlando Magic", "2009 Cleveland Cavaliers", "2015 Los Angeles Clippers",
-                               "2016 Detroit Pistons", "2016 Los Angeles Clippers", "2026 New York Knicks"}
+                               "2016 Detroit Pistons", "2016 Los Angeles Clippers", "2026 New York Knicks",
+                               "2022 Brooklyn Nets", "1987 Boston Celtics", "2012 Oklahoma City Thunder"}
 
 
 def apply_real_minutes_rotation(team: Team):
-    """His real minutes per game as the target. A full-season roster adds up to more than 240 (injuries, trades), so the top of the
-    rotation keeps its real minutes and only the rest of the roster is scaled down to fill what is left of the 240."""
-    reals = sorted(((real_season_mpg(team.name, p.name), p) for p in team.roster), key=lambda x: -(x[0] or 0))
+    """His real minutes per game as the target. A full-season roster adds up to more than 240 (injuries, trades), so the five biggest
+    minute-getters keep their real minutes and the rest of the roster is scaled to fill what is left of the 240."""
+    reals = sorted(((real_season_mpg(team.name, p.name) or 0.0, p) for p in team.roster), key=lambda x: -x[0])
     left, rest = 240.0, []
-    for real, p in reals:
-        if real and real >= 15 and left - real >= 0:
+    for i, (real, p) in enumerate(reals):
+        if i < 5 and real:   # his five biggest minute-getters keep their real minutes
             p.target_minutes = int(round(real))
             left -= p.target_minutes
         else:
-            rest.append((real or 0.0, p))
+            rest.append((real, p))
     total = sum(r for r, _ in rest)
     for real, p in rest:
         p.target_minutes = max(0, int(round(left * real / total))) if total > 0 else 0
