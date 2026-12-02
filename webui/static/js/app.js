@@ -3201,7 +3201,7 @@ function ppPlayTypes(d) {
     fin && fin.total ? ppBreakdownTable(fin, "Finish", `every shot once, by how it ended: the same iso drive counts here as Drive.${pt.total > fin.total ? ` ${pt.total - fin.total} of his ${pt.total} shots are from games played before finishes were recorded, so this table counts ${fin.total}.` : ""}`) : h("div", { class: "muted", style: { marginTop: "14px" } }, "Shot finishes are recorded for games played from now on.")];
   const createdView = () => [
     h("h4", { class: "pp-sub" }, "Points created · every play he finished, with a shot or an assist"),
-    cr && cr.total && cr.assists ? ppCreatedTable(cr, d.games || 0) : h("div", { class: "muted" }, "Assists by play type are recorded for games played from now on.")];
+    cr && cr.total && cr.assists ? ppCreatedTable(cr, d.games || 0, d.mate_overall || {}) : h("div", { class: "muted" }, "Assists by play type are recorded for games played from now on.")];
   const show = (mode) => {
     const seg = h("div", { class: "seg small", style: { marginBottom: "10px" } }, [["points", "Points"], ["created", "Pts created"]].map(([k, label]) =>
       h("button", { class: k === mode ? "on" : "", onclick: () => show(k) }, label)));
@@ -3211,7 +3211,7 @@ function ppPlayTypes(d) {
   return wrap;
 }
 // Pts created by play type: plays = his shots + his assists on that play, points = his field-goal points + the points off his assists
-function ppCreatedTable(cr, games = 0) {
+function ppCreatedTable(cr, games = 0, mateAll = {}) {
   const used = cr.rows.filter((r) => r.plays).sort((a, b) => b.plays - a.plays);
   const maxFreq = Math.max(...used.map((r) => r.freq || 0), 1);
   const detail = cr.detail || {};
@@ -3219,6 +3219,13 @@ function ppCreatedTable(cr, games = 0) {
     return h("td", { class: dv == null ? "" : dv >= 0.05 ? "pm-pos" : dv <= -0.05 ? "pm-neg" : "" }, dv == null ? "–" : `${dv >= 0 ? "+" : "−"}${Math.abs(dv).toFixed(2)}`); };
   const bar = (freq, max) => h("div", { class: "pt-bar" }, h("span", { style: { width: `${(100 * (freq || 0) / max).toFixed(0)}%` } }), h("b", {}, `${(freq ?? 0).toFixed(1)}%`));
   const open = new Set();
+  // his number off this passer, with the teammate's own overall under it: green = better off him, red = worse
+  const mateVs = (v, all, unit, digits) => {
+    if (v == null) return h("td", {}, "–");
+    const d = all == null ? null : v - all;
+    const cls = d == null || Math.abs(d) < (unit === "%" ? 2 : 0.05) ? "" : d > 0 ? "pm-pos" : "pm-neg";
+    return h("td", { class: cls }, `${v.toFixed(digits)}${unit}`, all != null ? h("div", { class: "muted", style: { fontSize: "11px", fontWeight: 400 } }, `overall ${all.toFixed(digits)}${unit}`) : null);
+  };
   // a play type's assists, opened under its row: who he set up on that play, most assists first, and the points off them
   const subTable = (r, dt) => {
     const tot = dt.to.reduce((x, t) => x + t[1], 0);
@@ -3228,8 +3235,8 @@ function ppCreatedTable(cr, games = 0) {
         h("thead", {}, h("tr", {}, ["Teammate", "Share of these assists", "AST", "PTS off them", "A game", "Shots off his passes", "FG%", "Pts / shot"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
         h("tbody", {}, dt.to.map(([name, ast, pts, fga = 0, fgm = 0, spts = 0]) => h("tr", {}, h("td", { class: "l" }, h("div", { class: "pcell" }, faceEl(name), h("span", { class: "pname" }, name))),
           h("td", { class: "l" }, bar(tot ? 100 * ast / tot : 0, tot ? Math.max(1, 100 * dt.to[0][1] / tot) : 1)), h("td", {}, ast), h("td", {}, pts), h("td", {}, games ? (ast / games).toFixed(1) : "–"),
-          h("td", {}, fga ? `${fgm}/${fga}` : "–"), h("td", {}, fga ? `${(100 * fgm / fga).toFixed(1)}%` : "–"), h("td", { class: "pts" }, fga ? (spts / fga).toFixed(2) : "–")))))),
-      h("div", { class: "muted", style: { fontSize: "12px", margin: "6px 2px 0" } }, "Shots off his passes: every shot that teammate took right off his pass on this play, made or missed; every assist is one of the makes (recorded for games played from now on)."));
+          h("td", {}, fga ? `${fgm}/${fga}` : "–"), mateVs(fga ? 100 * fgm / fga : null, (mateAll[name] || [])[0], "%", 1), mateVs(fga ? spts / fga : null, (mateAll[name] || [])[1], "", 2)))))),
+      h("div", { class: "muted", style: { fontSize: "12px", margin: "6px 2px 0" } }, "Shots off his passes: every shot that teammate took right off his pass on this play, made or missed; every assist is one of the makes. Small line: that teammate's own numbers on all his shots; green = he shoots better off this passer on this play, red = worse (recorded for games played from now on)."));
   };
   const toggle = (r, tr) => {
     const next = tr.nextElementSibling;

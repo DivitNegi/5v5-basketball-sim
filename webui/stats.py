@@ -672,7 +672,9 @@ def player_detail(runner, source, team, name, group="all"):
             "play_types": play_type_breakdown(mine, [s for _, _, s in pool]),
             "finish_types": play_type_breakdown(mine, [s for _, _, s in pool], "fin", FINISH_LABELS),
             "finish_by_play": finishes_by_play(mine, [s for _, _, s in pool]),
-            "play_created": created_breakdown(mine, [s for _, _, s in pool])}
+            "play_created": created_breakdown(mine, [s for _, _, s in pool]),
+            "mate_overall": {pn: [round(100 * (s.get("fgm", 0) or 0) / s["fga"], 1), round((2 * (s.get("fgm", 0) or 0) + (s.get("tpm", 0) or 0)) / s["fga"], 2)]
+                             for tn, pn, s in pool if tn == team and pn != name and (s.get("fga", 0) or 0) > 0}}   # teammates' own FG% / pts per shot
 
 
 
