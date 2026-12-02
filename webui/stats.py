@@ -142,11 +142,11 @@ def created_detail(mine, pool):
             if PLAY_ALIASES.get(k, k) != play:
                 continue
             for name, v in mates.items():
-                o = shots.setdefault(name, [0, 0, 0])
-                o[0] += v.get("fga", 0); o[1] += v.get("fgm", 0); o[2] += v.get("pts", 0)
+                o = shots.setdefault(name, [0, 0, 0, 0, 0])
+                o[0] += v.get("fga", 0); o[1] += v.get("fgm", 0); o[2] += v.get("pts", 0); o[3] += v.get("tpa", 0); o[4] += v.get("tpm", 0)
         names = {n for n, c in to.items() if c["ast"]} | set(shots)
         if names:
-            rows = [[n, (to.get(n) or {}).get("ast", 0), (to.get(n) or {}).get("pts", 0), *shots.get(n, [0, 0, 0])] for n in names]
+            rows = [[n, (to.get(n) or {}).get("ast", 0), (to.get(n) or {}).get("pts", 0), *shots.get(n, [0, 0, 0, 0, 0])] for n in names]
             out[play] = {"to": sorted(rows, key=lambda r: (-r[1], -r[3]))}   # [name, ast, ast pts, shots off his passes, makes, points]
     return out
 
@@ -673,7 +673,8 @@ def player_detail(runner, source, team, name, group="all"):
             "finish_types": play_type_breakdown(mine, [s for _, _, s in pool], "fin", FINISH_LABELS),
             "finish_by_play": finishes_by_play(mine, [s for _, _, s in pool]),
             "play_created": created_breakdown(mine, [s for _, _, s in pool]),
-            "mate_overall": {pn: [round(100 * (s.get("fgm", 0) or 0) / s["fga"], 1), round((2 * (s.get("fgm", 0) or 0) + (s.get("tpm", 0) or 0)) / s["fga"], 2)]
+            "mate_overall": {pn: [round(100 * (s.get("fgm", 0) or 0) / s["fga"], 1), round((2 * (s.get("fgm", 0) or 0) + (s.get("tpm", 0) or 0)) / s["fga"], 2),
+                                  round(100 * (s.get("tpm", 0) or 0) / s["tpa"], 1) if (s.get("tpa", 0) or 0) else None]
                              for tn, pn, s in pool if tn == team and pn != name and (s.get("fga", 0) or 0) > 0}}   # teammates' own FG% / pts per shot
 
 
@@ -849,9 +850,11 @@ def player_links(runner, source, team, name):
         if not fga:
             continue
         fgm, pts = int(v.get("fgm", 0) or 0), int(v.get("pts", 0) or 0)
+        tpa, tpm = int(v.get("tpa", 0) or 0), int(v.get("tpm", 0) or 0)
         ms = (players[team].get(m) or {})
-        m_fga, m_fgm, m_tpm = (ms.get(k, 0) or 0 for k in ("fga", "fgm", "tpm"))
-        pass_to.append({"name": m, "fga": fga, "fgm": fgm, "pts": pts, "ast": int((ast_to.get(m) or {}).get("all", 0)),
+        m_fga, m_fgm, m_tpm, m_tpa = (ms.get(k, 0) or 0 for k in ("fga", "fgm", "tpm", "tpa"))
+        pass_to.append({"name": m, "fga": fga, "fgm": fgm, "pts": pts, "ast": int((ast_to.get(m) or {}).get("all", 0)), "tpa": tpa, "tpm": tpm,
+                        "tpp": round(100 * tpm / tpa, 1) if tpa else None, "all_tpp": round(100 * m_tpm / m_tpa, 1) if m_tpa else None,
                         "fgp": round(100 * fgm / fga, 1), "pps": round(pts / fga, 2),
                         "all_fgp": round(100 * m_fgm / m_fga, 1) if m_fga else None, "all_pps": round((2 * m_fgm + m_tpm) / m_fga, 2) if m_fga else None})
     pass_to.sort(key=lambda r: -r["fga"])

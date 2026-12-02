@@ -12651,13 +12651,15 @@ def credit_potential_assist(passer: Player, scorer: Player, pts: int):
                 book = book.get(sub) or {}
             row = book.get(scorer.name)
             if row:
-                for f, n in (("fga", 1), ("fgm", 1), ("pts", mo[1])):
+                for f, n in (("fga", 1), ("fgm", 1), ("pts", mo[1])) + ((("tpa", 1), ("tpm", 1)) if mo[1] == 3 else ()):
                     row[f] = max(0, row.get(f, 0) - n)
         mo = None
     if not mo:   # file it under this passer: a shot off his pass that went in
         for row in (analytics_of(passer).setdefault("pass_to", {}).setdefault(scorer.name, {}),
                     analytics_of(passer).setdefault("ptp", {}).setdefault(play_key, {}).setdefault(scorer.name, {})):
             _bump(row, "fga"); _bump(row, "fgm"); _bump(row, "pts", pts)
+            if pts == 3:
+                _bump(row, "tpa"); _bump(row, "tpm")
 
 
 def record_assist(passer: Player, team: Team, points_created: int):
@@ -13415,12 +13417,17 @@ def analytics_shot(player: Player, shot_type: str, context: str, made: bool):
             player._pp_last = None
             if sp and sp[0] == shot_type:
                 pplay = passer_play_type(play, player._pt_tags)
-                _bump(analytics_of(sp[1]).setdefault("ptp", {}).setdefault(pplay, {}).setdefault(player.name, {}), "fga")
+                row = analytics_of(sp[1]).setdefault("ptp", {}).setdefault(pplay, {}).setdefault(player.name, {})
+                _bump(row, "fga")
+                if shot_type == "three":
+                    _bump(row, "tpa")
                 player._pp_last = (shot_type, sp[1], pplay)
     pp = getattr(player, "_pp_last", None)
     if made and pp and pp[0] == shot_type:
         x = analytics_of(pp[1]).setdefault("ptp", {}).setdefault(pp[2], {}).setdefault(player.name, {})
         _bump(x, "fgm"); _bump(x, "pts", value)
+        if shot_type == "three":
+            _bump(x, "tpm")
         player._pp_last = None
         mo = getattr(player, "_made_off", None)
         if mo and mo[0] is pp[1]:
@@ -13511,7 +13518,10 @@ def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Play
     if player is not None:   # shots off a teammate's pass, made or missed: how well each teammate shoots off his passes
         player._shot_passer = (shot_type, passer) if passer is not None and passer is not player else None
         if player._shot_passer:
-            _bump(analytics_of(passer).setdefault("pass_to", {}).setdefault(player.name, {}), "fga")
+            row = analytics_of(passer).setdefault("pass_to", {}).setdefault(player.name, {})
+            _bump(row, "fga")
+            if shot_type == "three":
+                _bump(row, "tpa")
     if shot_type == "three":
         context = tag_three_location(player, context, True)
         if player is not None and getattr(player, "heat_check_attempt", False) and "heave" not in context:
@@ -13586,6 +13596,8 @@ def record_shot_make(team: Team, shot_type: str, context: str = "", player: Play
     if sp and sp[0] == shot_type:
         pt = analytics_of(sp[1]).setdefault("pass_to", {}).setdefault(player.name, {})
         _bump(pt, "fgm"); _bump(pt, "pts", 3 if shot_type == "three" else 2)
+        if shot_type == "three":
+            _bump(pt, "tpm")
         player._shot_passer = None
         player._made_off = [sp[1], 3 if shot_type == "three" else 2, None]   # passer, points, his play (filled in by analytics_shot)
     if defender is not None and getattr(defender, "_help_role", None):
