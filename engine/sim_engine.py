@@ -13810,11 +13810,13 @@ def rebound_weight(player: Player, miss_type: str, offensive: bool) -> float:
     motor = 0.90 + player.speed * 0.08 + (0.025 if badge_on(player, "rebounder") else 0.0)
     current_boards = player.oreb_stat if offensive else player.dreb_stat
     total_boards = max(0, player.reb)
-    glass_share_damper = 1.0 / (1.0 + current_boards * 0.135 + max(0, total_boards - 6) * 0.080)
-    if badge_on(player, "rebounder"):
-        glass_share_damper = max(glass_share_damper, 0.50)
-    else:
-        glass_share_damper = max(glass_share_damper, 0.40)
+    # the more boards he already has, the less the next one goes to him -- except an elite rebounder (0.93+), who keeps much more of his
+    # chance: at 0.99 the damper is about a quarter as strong, so a Rodman can still take a third of his team's rebounds
+    elite = max(0.0, min(1.0, (rating - 0.93) / 0.06))
+    soften = 1.0 - 0.75 * elite
+    glass_share_damper = 1.0 / (1.0 + soften * (current_boards * 0.135 + max(0, total_boards - 6) * 0.080))
+    floor = 0.50 if badge_on(player, "rebounder") else 0.40
+    glass_share_damper = max(glass_share_damper, floor + (0.80 - floor) * elite)
     rating_weight = max(0.001, (rating + 0.10) ** 1.62)
     glass = 1.0 + (PUTBACK_BOSS_BONUS.get(badge_tier(player, "putback_boss"), 0.0) if offensive else BOX_OUT_BONUS.get(badge_tier(player, "box_out"), 0.0))
     return max(0.001, rating_weight * position_mult * motor * glass_share_damper * glass)
