@@ -9383,16 +9383,34 @@ def team_has_real_minutes(team: Team) -> bool:
 
 
 # Teams whose rotation plays its real per-game minutes (real_minutes.json, Basketball-Reference) instead of the rating-based split.
-REAL_MINUTES_ROTATION_TEAMS = {"1996 Chicago Bulls"}
+REAL_MINUTES_ROTATION_TEAMS = {"1996 Chicago Bulls", "1967 Philadelphia 76ers", "2009 Orlando Magic", "2009 Cleveland Cavaliers", "2015 Los Angeles Clippers",
+                               "2016 Detroit Pistons", "2016 Los Angeles Clippers", "2026 New York Knicks"}
+
+
+def apply_real_minutes_rotation(team: Team):
+    """His real minutes per game as the target. A full-season roster adds up to more than 240 (injuries, trades), so the top of the
+    rotation keeps its real minutes and only the rest of the roster is scaled down to fill what is left of the 240."""
+    reals = sorted(((real_season_mpg(team.name, p.name), p) for p in team.roster), key=lambda x: -(x[0] or 0))
+    left, rest = 240.0, []
+    for real, p in reals:
+        if real and real >= 15 and left - real >= 0:
+            p.target_minutes = int(round(real))
+            left -= p.target_minutes
+        else:
+            rest.append((real or 0.0, p))
+    total = sum(r for r, _ in rest)
+    for real, p in rest:
+        p.target_minutes = max(0, int(round(left * real / total))) if total > 0 else 0
+    # pinned like minutes set in the Coach tab, so the in-game rotation paces each player to them (minutes you set yourself still win)
+    if not team_has_pinned_minutes(team):
+        for p in team.roster:
+            p.gui_target_minutes_override = p.target_minutes
 
 
 def initialize_minute_targets(team: Team):
     _initialize_minute_targets_core(team)
     if team.name in REAL_MINUTES_ROTATION_TEAMS:
-        for p in team.roster:
-            real = real_season_mpg(team.name, p.name)
-            if real:
-                p.target_minutes = int(round(real))
+        apply_real_minutes_rotation(team)
     if SEASON_STAR_MINUTES_CAP:
         cap = 37 if team.name == "2018 Oklahoma City Thunder" else int(SEASON_STAR_MINUTES_CAP)
         if team_has_real_minutes(team):

@@ -2385,14 +2385,8 @@ async function openTeamCard(team) {
       ...(d.insights ? teamInsights(d.insights, id, team) : []),
       d.lineups ? h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Lineups"),
         h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, `Most-used five-man units (${d.lineups.min_poss}+ possessions together) and two-man pairings: points scored and allowed per 100 possessions.`),
-        h("div", { class: "table-wrap" }, h("table", { class: "stats" },
-          h("thead", {}, h("tr", {}, ["Five-man unit", "Poss", "Off", "Def", "Net"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
-          h("tbody", {}, d.lineups.fives.map((u) => h("tr", {}, h("td", { class: "l" }, u.players.map(lastNameOf).join(" · ")), h("td", {}, u.poss), h("td", {}, u.off), h("td", {}, u.def),
-            h("td", { class: u.net > 0 ? "pm-pos" : u.net < 0 ? "pm-neg" : "" }, u.net > 0 ? `+${u.net}` : u.net)))))),
-        d.lineups.pairs.length ? h("div", { class: "table-wrap", style: { marginTop: "10px" } }, h("table", { class: "stats" },
-          h("thead", {}, h("tr", {}, ["Two-man pairing", "Poss", "Off", "Def", "Net"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
-          h("tbody", {}, d.lineups.pairs.map((u) => h("tr", {}, h("td", { class: "l" }, u.players.join(" + ")), h("td", {}, u.poss), h("td", {}, u.off), h("td", {}, u.def),
-            h("td", { class: u.net > 0 ? "pm-pos" : u.net < 0 ? "pm-neg" : "" }, u.net > 0 ? `+${u.net}` : u.net)))))) : null) : null,
+        lineupTable("Five-man unit", d.lineups.fives, (u) => u.players.map(lastNameOf).join(" · ")),
+        d.lineups.pairs.length ? h("div", { style: { marginTop: "10px" } }, lineupTable("Two-man pairing", d.lineups.pairs, (u) => u.players.join(" + "))) : null) : null,
       d.assist_net ? h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Assist network"),
         h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, "Row = the passer, column = the scorer: how many times he assisted him this season."),
         h("div", { class: "table-wrap" }, h("table", { class: "stats" },
@@ -3436,6 +3430,31 @@ async function ppHighs(root, team, name, openGame) {
   list();
 }
 
+// a lineup table (five-man units or two-man pairings) whose headers sort it: click a header to rank by it, again to flip the order
+function lineupTable(firstCol, units, nameOf) {
+  const keys = [null, "poss", "off", "def", "net"];
+  let sort = { k: null, dir: -1 };
+  const wrap = h("div", { class: "table-wrap" });
+  const draw = () => {
+    const list = [...units];
+    if (sort.k) list.sort((a, b) => sort.dir * ((a[sort.k] ?? 0) - (b[sort.k] ?? 0)));
+    else if (sort.dir === 1) list.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    const head = h("tr", {}, [firstCol, "Poss", "Off", "Def", "Net"].map((c, i) => h("th", {
+      class: `sortable ${i === 0 ? "l" : ""} ${(sort.k === keys[i] && (i > 0 || sort.dir === 1)) ? "sorted" : ""}`,
+      title: i === 3 ? "Points allowed per 100 possessions: first click ranks the best defense (lowest) first" : "Click to rank by this",
+      onclick: () => {
+        const k = keys[i];
+        if (sort.k === k && (k || sort.dir === 1)) sort.dir = -sort.dir;
+        else sort = { k, dir: k === "def" ? 1 : k ? -1 : 1 };   // defense: lower is better, so it starts lowest first; names start A-Z
+        draw();
+      } }, c, (sort.k === keys[i] && (i > 0 || sort.dir === 1)) ? (sort.dir < 0 ? " ▾" : " ▴") : "")));
+    const body = list.map((u) => h("tr", {}, h("td", { class: "l" }, nameOf(u)), h("td", {}, u.poss), h("td", {}, u.off), h("td", {}, u.def),
+      h("td", { class: u.net > 0 ? "pm-pos" : u.net < 0 ? "pm-neg" : "" }, u.net > 0 ? `+${u.net}` : u.net)));
+    wrap.replaceChildren(h("table", { class: "stats" }, h("thead", {}, head), h("tbody", {}, body)));
+  };
+  draw();
+  return wrap;
+}
 // averages keep one decimal even when they land on a whole number (JSON turns 12.0 into 12); counts such as games played stay whole
 const COUNT_COLS = new Set(["GP", "G", "GS", "Gm", "W", "L", "Rank", "#"]);
 const avgCell = (v, col) => (v == null ? "—" : typeof v === "number" && Number.isInteger(v) && !COUNT_COLS.has(col) ? v.toFixed(1) : v);
