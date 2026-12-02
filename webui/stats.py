@@ -131,12 +131,23 @@ def _pta_play(st, play):
 
 
 def created_detail(mine, pool):
-    """For each play type in Pts created: who his assists on that play went to, most first, with the points off them."""
+    """For each play type in Pts created: who his assists on that play went to, most first, with the points off them, and how each
+    teammate shot off his passes on that play (made or missed: shots, makes, points)."""
+    ptp = ((mine or {}).get("analytics") or {}).get("ptp") or {}
     out = {}
     for play, _label in PLAY_LABELS:
         to = _pta_play(mine, play)["to"]
-        if to:
-            out[play] = {"to": sorted(([name, c["ast"], c["pts"]] for name, c in to.items() if c["ast"]), key=lambda r: (-r[1], -r[2]))}
+        shots = {}
+        for k, mates in ptp.items():
+            if PLAY_ALIASES.get(k, k) != play:
+                continue
+            for name, v in mates.items():
+                o = shots.setdefault(name, [0, 0, 0])
+                o[0] += v.get("fga", 0); o[1] += v.get("fgm", 0); o[2] += v.get("pts", 0)
+        names = {n for n, c in to.items() if c["ast"]} | set(shots)
+        if names:
+            rows = [[n, (to.get(n) or {}).get("ast", 0), (to.get(n) or {}).get("pts", 0), *shots.get(n, [0, 0, 0])] for n in names]
+            out[play] = {"to": sorted(rows, key=lambda r: (-r[1], -r[3]))}   # [name, ast, ast pts, shots off his passes, makes, points]
     return out
 
 

@@ -13386,6 +13386,18 @@ def analytics_shot(player: Player, shot_type: str, context: str, made: bool):
             player._pbp_play = None
             player._pt_last = (shot_type, play, fin)
             player._pt_tags = set(str(context or "").split("|"))   # for crediting an assist on this shot to the passer's play type
+            # a shot off a teammate's pass: filed under the play the passer ran, so his assist table can show how they shot off him
+            sp = getattr(player, "_shot_passer", None)
+            player._pp_last = None
+            if sp and sp[0] == shot_type:
+                pplay = passer_play_type(play, player._pt_tags)
+                _bump(analytics_of(sp[1]).setdefault("ptp", {}).setdefault(pplay, {}).setdefault(player.name, {}), "fga")
+                player._pp_last = (shot_type, sp[1], pplay)
+    pp = getattr(player, "_pp_last", None)
+    if made and pp and pp[0] == shot_type:
+        x = analytics_of(pp[1]).setdefault("ptp", {}).setdefault(pp[2], {}).setdefault(player.name, {})
+        _bump(x, "fgm"); _bump(x, "pts", value)
+        player._pp_last = None
     global CURRENT_SHOT_FINISH
     CURRENT_SHOT_FINISH = fin   # the make / miss line follows it (no "catches" on a pull-up, no "pulls up" on a catch-and-shoot)
     fn = a.setdefault("fin", {}).setdefault(fin, {})
@@ -15676,7 +15688,7 @@ def run_inbound_play(off: Team, dff: Team, period: int, period_time: int,
     if ato_boost:
         q_mult = max(q_mult, 1.08 + getattr(off, "coach_style", {}).get("coach_iq", 0.62) * 0.07)
     target.shot_quality_mult = q_mult
-    record_shot_diet(off, shot_type, shot_quality_diet_context("inbound", q_label), target, defender)
+    record_shot_diet(off, shot_type, shot_quality_diet_context("inbound", q_label), target, defender, passer=inbounder)
     if shot_type == "three":
         target.tpa += 1
     make_prob = shot_make_prob(target, defender, shot_type, off, dff, period, score_time)
@@ -15855,7 +15867,7 @@ def handle_offensive_rebound(off: Team, dff: Team, rebounder: Player,
         receiver.fga += 1
         if shot_type == "three":
             receiver.tpa += 1
-        record_shot_diet(off, shot_type, "late_oreb_kickout|wide_open", receiver, defender)
+        record_shot_diet(off, shot_type, "late_oreb_kickout|wide_open", receiver, defender, passer=rebounder)
 
         if random.random() < make_prob:
             pts = 3 if shot_type == "three" else 2
@@ -20258,7 +20270,7 @@ def run_fastbreak(def_team: Team, off_team: Team, period: int, period_time: int,
 
         shooter.fga += 1
         shooter.tpa += 1
-        record_shot_diet(def_team, "three", "fastbreak_catch_shoot|wide_open", shooter, defender, quality_mult=transition_catch_quality)
+        record_shot_diet(def_team, "three", "fastbreak_catch_shoot|wide_open", shooter, defender, quality_mult=transition_catch_quality, passer=transition_ballhandler)
 
         if random.random() < make_prob:
             shooter.fgm += 1
@@ -20389,7 +20401,7 @@ def run_fastbreak(def_team: Team, off_team: Team, period: int, period_time: int,
 
     chasedown_defender = choose_chasedown_defender(off_team, finisher) if shot_type in ("rim", "dunk") else None
     if chasedown_defender is not None and random.random() < chasedown_block_chance(chasedown_defender, finisher, shot_type):
-        record_shot_diet(def_team, shot_type, "fastbreak|contested", finisher, chasedown_defender, quality_mult=0.90)
+        record_shot_diet(def_team, shot_type, "fastbreak|contested", finisher, chasedown_defender, quality_mult=0.90, passer=fastbreak_passer)
         finisher.fga += 1
         print(random.choice(chasedown_block_lines).format(
             defender=chasedown_defender.name,
@@ -20406,7 +20418,7 @@ def run_fastbreak(def_team: Team, off_team: Team, period: int, period_time: int,
 
     transition_block_chance = block_prob(defender, shot_type, finisher) * (0.45 if shot_type in ("rim", "dunk") else 0.60)
     if random.random() < transition_block_chance:
-        record_shot_diet(def_team, shot_type, "fastbreak|contested", finisher, defender, quality_mult=0.94)
+        record_shot_diet(def_team, shot_type, "fastbreak|contested", finisher, defender, quality_mult=0.94, passer=fastbreak_passer)
         finisher.fga += 1
         if shot_type == "three":
             finisher.tpa += 1
@@ -20472,7 +20484,7 @@ def run_fastbreak(def_team: Team, off_team: Team, period: int, period_time: int,
     fastbreak_context = "fastbreak|wide_open" if fastbreak_wide_open else "fastbreak|contested"
 
     finisher.fga += 1
-    record_shot_diet(def_team, shot_type, fastbreak_context, finisher, defender, quality_mult=transition_boost)
+    record_shot_diet(def_team, shot_type, fastbreak_context, finisher, defender, quality_mult=transition_boost, passer=fastbreak_passer)
     if shot_type == "three":
         finisher.tpa += 1
 
@@ -20993,7 +21005,7 @@ def run_ato_play(off: Team, dff: Team, period: int, period_time: int,
     final_quality_mult = target.shot_quality_mult
 
     target.fga += 1
-    record_shot_diet(off, shot_type, shot_quality_diet_context("ato", q_label), target, defender, quality_mult=final_quality_mult)
+    record_shot_diet(off, shot_type, shot_quality_diet_context("ato", q_label), target, defender, quality_mult=final_quality_mult, passer=initiator)
     if shot_type == "three":
         target.tpa += 1
 
