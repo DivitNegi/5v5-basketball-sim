@@ -1122,3 +1122,31 @@ select.bld-in { min-width: 0; }
 .form-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; border: 1px solid currentColor; }
 .form-chip.hot { color: #fb923c; } .form-chip.warm { color: #fbbf24; } .form-chip.steady { color: var(--text-2); }
 .form-chip.cool { color: #7dd3fc; } .form-chip.cold { color: #60a5fa; } .form-chip.slumping { color: var(--red); }
+
+/* Team recap page */
+.rc-ui { display: flex; flex-direction: column; gap: 12px; line-height: 1.4; }
+.rc-head { display: flex; align-items: center; gap: 14px; }
+.rc-head .rc-logo { width: 52px; height: 52px; }
+.rc-team { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+.rc-record { font-size: 30px; font-weight: 800; color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.rc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.rc-tiles .tile .v { font-size: 18px; }
+.rc-sub { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+.rc-sub h4 { margin: 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-2); }
+.rc-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.rc-game { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px; border-radius: 9px; border: 1px solid var(--line); background: rgba(2, 6, 15, .45); color: var(--text); cursor: pointer; font-size: 11px; font-variant-numeric: tabular-nums; }
+.rc-game .n { color: var(--muted); font-size: 10px; }
+.rc-game b { font-size: 14px; }
+.rc-game.w b { color: #4ade80; }
+.rc-game.l b { color: #f87171; }
+.rc-game .o { color: var(--text-2); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-game:hover { border-color: var(--accent-2); }
+.rc-game.hl { border-color: var(--accent-2); background: rgba(245, 165, 36, .12); }
+.rc-game.dim { opacity: .35; }
+.rc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.rc-card { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(2, 6, 15, .35); color: var(--text); cursor: pointer; font: inherit; }
+.rc-card .k { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.rc-card .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
+.rc-card.good .v { color: #4ade80; }
+.rc-card.bad .v { color: #f87171; }
+.rc-card:hover, .rc-card.on { border-color: var(--accent-2); }

@@ -1065,7 +1065,7 @@ def recap_payload(runner, team=""):
     for g in mine:
         home = g["home"] == team
         pf, pa = (g["home_score"], g["away_score"]) if home else (g["away_score"], g["home_score"])
-        results.append({"n": len(results) + 1, "home": home, "pf": pf, "pa": pa, "opp": g["away"] if home else g["home"], "win": pf > pa, "margin": pf - pa})
+        results.append({"n": len(results) + 1, "gid": g.get("gid"), "home": home, "pf": pf, "pa": pa, "opp": g["away"] if home else g["home"], "win": pf > pa, "margin": pf - pa})
     wins = sum(1 for r in results if r["win"])
     losses = len(results) - wins
 
@@ -1112,14 +1112,32 @@ def recap_payload(runner, team=""):
               ["", f"Biggest win: +{bw['margin']} {'vs' if bw['home'] else 'at'} {short(bw['opp'])}, {bw['pf']}-{bw['pa']} (game {bw['n']})"],
               ["", f"Worst loss: {bl['margin']} {'vs' if bl['home'] else 'at'} {short(bl['opp'])}, {bl['pf']}-{bl['pa']} (game {bl['n']})"]]
     rows, fields = sec.get("_season_game_log") or [], sec.get("_season_game_log_fields") or []
+    best_games = []
     if rows and fields:
         ix = {n: i for i, n in enumerate(fields)}
         trows = [r for r in rows if r[ix["team"]] == team] if "team" in ix else []
         if trows and "pts" in ix and "player" in ix:
             lines += [["", ""], ["label", "Best individual games"]]
-            for r in sorted(trows, key=lambda r: -r[ix["pts"]])[:3]:
-                lines.append(["", f"{r[ix['player']]}: {r[ix['pts']]} PTS, {r[ix['reb']] if 'reb' in ix else 0} REB, {r[ix['ast']] if 'ast' in ix else 0} AST vs {short(r[ix['opp']]) if 'opp' in ix else ''}"])
+            for r in sorted(trows, key=lambda r: -r[ix["pts"]])[:5]:
+                get = lambda k, d=0: r[ix[k]] if k in ix else d
+                best_games.append({"player": get("player", ""), "pts": get("pts"), "reb": get("reb"), "ast": get("ast"), "gid": get("gid", None),
+                                   "opp": get("opp", ""), "opp_short": short(get("opp", "")), "game": get("game", None)})
+                if len(best_games) <= 3:
+                    lines.append(["", f"{r[ix['player']]}: {r[ix['pts']]} PTS, {r[ix['reb']] if 'reb' in ix else 0} REB, {r[ix['ast']] if 'ast' in ix else 0} AST vs {short(r[ix['opp']]) if 'opp' in ix else ''}"])
     out["lines"] = lines
+    # the same recap as data, for the clickable page: every game (with its box score id), the record pieces, streaks, extremes, best games
+    rec = lambda rs: [sum(1 for r in rs if r["win"]), sum(1 for r in rs if not r["win"])]
+    out["recap"] = {
+        "wins": wins, "losses": losses, "pf": round(apf, 1), "pa": round(apa, 1), "last10": rec(last10),
+        "splits": {"Home": [hw, hl], "Road": [rw, rl], "Close (5 or less)": rec(close), "Blowouts (15+)": rec(blow)},
+        "streaks": [{"label": "Longest win streak", "text": f"{ws} straight", "from": wr[0], "to": wr[1], "good": True},
+                    {"label": "Longest losing streak", "text": f"{ls} straight", "from": lr[0], "to": lr[1], "good": False}]
+                   + ([{"label": "Best 10-game stretch", "text": f"{b10[0]}-{b10[1]}", "from": b10[2], "to": b10[3], "good": True}] if b10 else [])
+                   + ([{"label": "Worst 10-game stretch", "text": f"{w10[0]}-{w10[1]}", "from": w10[2], "to": w10[3], "good": False}] if w10 else []),
+        "extremes": [{"label": "Biggest win", **bw, "opp_short": short(bw["opp"])}, {"label": "Worst loss", **bl, "opp_short": short(bl["opp"])}],
+        "best_games": best_games,
+        "games": [{**r, "opp_short": short(r["opp"])} for r in results],
+    }
     return out
 
 

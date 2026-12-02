@@ -1232,19 +1232,68 @@ function renderHighsTab() {
     h("td", { class: "pts" }, r.pts), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov), h("td", {}, r.pf), h("td", {}, r.fg), h("td", {}, r.tp), h("td", {}, r.ft), h("td", {}, r.pm > 0 ? `+${r.pm}` : r.pm)));
   return h("div", {}, filters, h("div", { class: "table-wrap tall" }, h("table", { class: "stats avg" }, h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: i < 4 ? "l" : "" }, c)))), h("tbody", {}, rows))));
 }
-const RC = { team: "", data: null };
+const RC = { team: "", data: null, box: null, hl: null };
 async function loadRecap() {
   RC.data = await api.get(`/api/season/recap?team=${encodeURIComponent(RC.team)}`);
   RC.team = RC.data.team || RC.team;
   renderSeasonBody();
 }
+// a recap game's full box score, opened in place (Back returns to the recap)
+async function openRecapBox(gid, player) {
+  if (gid == null) { toast("No box score saved for that game.", "err"); return; }
+  const d = await api.get(`/api/season/box?gid=${encodeURIComponent(gid)}`);
+  if (d.error) { toast(d.error, "err"); return; }
+  RC.box = { ...d, focusPlayer: player || null };
+  renderSeasonBody();
+}
 function renderRecapTab() {
+  if (RC.box) {
+    const b = RC.box;
+    return h("div", {}, h("div", { class: "filters" }, h("button", { class: "btn", onclick: () => { RC.box = null; renderSeasonBody(); } }, "‹ Back to recap"),
+      h("b", {}, b.teams.map((t) => `${t.short} ${t.score}`).join("  –  ")), b.game != null ? h("span", { class: "muted" }, `(team game ${b.game})`) : null,
+      b.order != null ? h("button", { class: "btn", onclick: () => startSpecial("Replay season game", { order: b.order }) }, "Replay this game") : null),
+      fullBox(b, { player: b.focusPlayer, team: RC.team }));
+  }
   const d = RC.data;
   if (!d) { loadRecap(); return h("div", { class: "empty" }, "Loading recap…"); }
   if (!d.lines.length) return h("div", { class: "empty" }, "Team season recaps appear after a regular season has been simulated.");
-  const sel = h("select", { onchange: (e) => { RC.team = e.target.value; loadRecap(); } }, d.teams.map((t) => h("option", { value: t.name, selected: t.name === d.team }, `${t.year} ${t.short}`)));
-  return h("div", {}, h("div", { class: "filters" }, h("label", { class: "fsel" }, h("span", { class: "muted" }, "Team"), sel)),
-    h("div", { class: "recap" }, d.lines.map(([tag, text]) => h("div", { class: `rc-line ${tag}` }, text || "\u00a0"))));
+  const sel = h("select", { onchange: (e) => { RC.team = e.target.value; RC.hl = null; loadRecap(); } }, d.teams.map((t) => h("option", { value: t.name, selected: t.name === d.team }, `${t.year} ${t.short}`)));
+  const filters = h("div", { class: "filters" }, h("label", { class: "fsel" }, h("span", { class: "muted" }, "Team"), sel), h("span", { class: "muted" }, "click a game, a streak or a big night to open it"));
+  const r = d.recap;
+  if (!r) return h("div", {}, filters, h("div", { class: "recap" }, d.lines.map(([tag, text]) => h("div", { class: `rc-line ${tag}` }, text || " "))));
+  const id = identOf(d.team);
+  const wl = ([w, l]) => `${w}-${l}`;
+  const pct = r.wins / Math.max(1, r.wins + r.losses);
+  const margin = r.pf - r.pa;
+  const tile = (k, v, cls = "") => h("div", { class: "tile" }, h("div", { class: "k" }, k), h("div", { class: `v ${cls}` }, v));
+  const head = h("div", { class: "rc-head" }, logoEl(id, "rc-logo"),
+    h("div", {}, h("div", { class: "rc-team" }, `${id.year || ""} ${id.short || d.team}`), h("div", { class: "rc-record" }, `${r.wins}-${r.losses}`, h("span", { class: "muted" }, `  ${pct.toFixed(3).replace(/^0/, "")}`))));
+  const tiles = h("div", { class: "rc-tiles" }, tile("Points for", r.pf.toFixed(1)), tile("Points against", r.pa.toFixed(1)),
+    tile("Avg margin", `${margin >= 0 ? "+" : "−"}${Math.abs(margin).toFixed(1)}`, margin >= 0 ? "pm-pos" : "pm-neg"), tile("Last 10", wl(r.last10)),
+    ...Object.entries(r.splits).map(([k, v]) => tile(k, wl(v))));
+  // every game as a W / L chip; a selected streak or stretch lights up its games
+  const inHl = (n) => RC.hl && n >= RC.hl[0] && n <= RC.hl[1];
+  const chips = h("div", { class: "rc-games" }, r.games.map((g) => h("button", {
+    class: `rc-game ${g.win ? "w" : "l"} ${inHl(g.n) ? "hl" : ""} ${RC.hl && !inHl(g.n) ? "dim" : ""}`,
+    title: `Game ${g.n}: ${g.win ? "W" : "L"} ${g.pf}-${g.pa} ${g.home ? "vs" : "at"} ${g.opp_short} · open the box score`,
+    onclick: () => openRecapBox(g.gid) },
+    h("span", { class: "n" }, g.n), h("b", {}, g.win ? "W" : "L"), h("span", { class: "s" }, `${g.pf}-${g.pa}`), h("span", { class: "o" }, `${g.home ? "" : "@"}${g.opp_short}`))));
+  const card = (title, sub, cls, onclick, active) => h("button", { class: `rc-card ${cls} ${active ? "on" : ""}`, onclick }, h("div", { class: "k" }, title), h("div", { class: "v" }, sub));
+  const streaks = h("div", { class: "rc-cards" }, r.streaks.map((s) => card(s.label, `${s.text} · games ${s.from}-${s.to}`, s.good ? "good" : "bad",
+    () => { RC.hl = RC.hl && RC.hl[0] === s.from && RC.hl[1] === s.to ? null : [s.from, s.to]; renderSeasonBody(); }, RC.hl && RC.hl[0] === s.from && RC.hl[1] === s.to)));
+  const extremes = h("div", { class: "rc-cards" }, r.extremes.map((e) => card(e.label, `${e.margin > 0 ? "+" : ""}${e.margin} ${e.home ? "vs" : "at"} ${e.opp_short}, ${e.pf}-${e.pa} · game ${e.n}`,
+    e.margin > 0 ? "good" : "bad", () => openRecapBox(e.gid))));
+  const best = r.best_games.length ? h("div", { class: "table-wrap" }, h("table", { class: "stats" },
+    h("thead", {}, h("tr", {}, ["Player", "PTS", "REB", "AST", "Opponent", "Game", ""].map((c, i) => h("th", { class: i === 0 || i === 4 ? "l" : "" }, c)))),
+    h("tbody", {}, r.best_games.map((g) => h("tr", { class: "pl-row", title: "Open this game's box score", onclick: () => openRecapBox(g.gid, g.player) },
+      h("td", { class: "l" }, h("div", { class: "pcell" }, faceEl(g.player), h("span", { class: "pname" }, g.player))), h("td", { class: "pts" }, g.pts), h("td", {}, g.reb), h("td", {}, g.ast),
+      h("td", { class: "l" }, g.opp_short), h("td", {}, g.game ?? "–"), h("td", {}, h("span", { class: "muted" }, "Box score ›"))))))) : null;
+  const sub = (t, note) => h("div", { class: "rc-sub" }, h("h4", {}, t), note ? h("span", { class: "muted" }, note) : null);
+  return h("div", {}, filters, h("div", { class: "recap rc-ui" }, head, tiles,
+    sub("Game by game", RC.hl ? `games ${RC.hl[0]}-${RC.hl[1]} highlighted · click the streak again to clear` : "click a game for its box score"), chips,
+    sub("Streaks and stretches", "click one to light up its games"), streaks,
+    sub("Extremes", "click for the box score"), extremes,
+    best ? sub("Best individual games", "click for the box score") : null, best));
 }
 
 function renderShotsTab() {
