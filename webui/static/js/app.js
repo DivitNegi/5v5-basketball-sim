@@ -2978,6 +2978,7 @@ async function ppLinks(offView, defView, d, source) {
         vsLeague(r.pts_per_shot, r.lg_pts_per_shot, "", true), vsLeague(r.assisted_pct, r.lg_assisted_pct, "%", null)))))),
     note("Small line under each number: the league average on the same shots. Green = better than the league, red = worse (share and assisted are just style). Makes assisted: the share of his made shots in that region that came off a teammate's assist; the rest he created himself."),
     regionList("Who he assisted the most", regNote, ["Teammate", "Assists"], (reg) => count(L.ast_to, reg)),
+    ...passToTable(L.pass_to, { sub, note, person }),
     regionList("Who assisted him the most", regNote, ["Teammate", "Assists"], (reg) => count(L.ast_by, reg)),
     positionTable("Which positions guarded him", "His shots with a defender of each position on him: made / shots and FG% in each region; share = how much of his shots that position defended. Small line: how the whole league shot against that position there.", L.guarded_by_pos, L.lg_def_pos),
     regionList("Who guarded him the most", "Shots he took with that player defending.", ["Defender", "Made", "Shots", "FG%"], (reg) => shotsIn(L.guarded_by, reg).map(([nm, x]) => [nm, x[0], x[1], pct(x[0], x[1])])),
@@ -3151,6 +3152,21 @@ function offenseExtras(X, games, U) {
   out.push(h("div", { class: "muted", style: { fontSize: "12px", margin: "8px 0 4px" } }, "Who fouled him most"), ppNameList(X.fouled_by, ["Defender", "Fouls"], U));
   out.push(h("div", { class: "muted", style: { fontSize: "12px", margin: "8px 0 4px" } }, "Who blocked him most"), ppNameList(X.blocked_by, ["Defender", "Blocks"], U));
   return out;
+}
+// teammates' shots off his passes, made or missed: how efficient each one is off him, with that teammate's own overall numbers under it
+function passToTable(rows, U) {
+  if (!rows || !rows.length) return [U.sub("Teammates off his passes"), h("div", { class: "muted" }, "Recorded for games played from now on.")];
+  const vs = (v, all, unit, digits) => {
+    const d = all == null ? null : v - all;
+    const cls = d == null || Math.abs(d) < (unit === "%" ? 2 : 0.05) ? "" : d > 0 ? "pm-pos" : "pm-neg";
+    return h("td", { class: cls }, `${v.toFixed(digits)}${unit}`, all != null ? h("div", { class: "muted", style: { fontSize: "11px", fontWeight: 400 } }, `overall ${all.toFixed(digits)}${unit}`) : null);
+  };
+  return [U.sub("Teammates off his passes"),
+    U.note("Every half-court shot a teammate took right off his pass, made or missed. AST can be a bit higher than the makes: fast breaks and plays he set up a pass earlier also count as his assists. Small line: that teammate's own numbers on all his shots. Green = he shoots better off this passer."),
+    h("div", { class: "table-wrap" }, h("table", { class: "stats" },
+      h("thead", {}, h("tr", {}, ["Teammate", "Shots", "FG", "FG%", "PTS", "Pts / shot", "AST"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
+      h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { class: "l" }, U.person ? U.person(r.name) : r.name), h("td", {}, r.fga), h("td", {}, `${r.fgm}/${r.fga}`),
+        vs(r.fgp, r.all_fgp, "%", 1), h("td", {}, r.pts), vs(r.pps, r.all_pps, "", 2), h("td", {}, r.ast))))))];
 }
 function defenseExtras(X, games, U) {
   const out = [];

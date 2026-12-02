@@ -13460,7 +13460,11 @@ def analytics_simple(player: Player, key: str):
 
 
 def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Player = None,
-                     defender: Player = None, quality_mult: float | None = None):
+                     defender: Player = None, quality_mult: float | None = None, passer: Player = None):
+    if player is not None:   # shots off a teammate's pass, made or missed: how well each teammate shoots off his passes
+        player._shot_passer = (shot_type, passer) if passer is not None and passer is not player else None
+        if player._shot_passer:
+            _bump(analytics_of(passer).setdefault("pass_to", {}).setdefault(player.name, {}), "fga")
     if shot_type == "three":
         context = tag_three_location(player, context, True)
         if player is not None and getattr(player, "heat_check_attempt", False) and "heave" not in context:
@@ -13529,6 +13533,11 @@ def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Play
 
 
 def record_shot_make(team: Team, shot_type: str, context: str = "", player: Player = None, defender: Player = None):
+    sp = getattr(player, "_shot_passer", None) if player is not None else None
+    if sp and sp[0] == shot_type:
+        pt = analytics_of(sp[1]).setdefault("pass_to", {}).setdefault(player.name, {})
+        _bump(pt, "fgm"); _bump(pt, "pts", 3 if shot_type == "three" else 2)
+        player._shot_passer = None
     if defender is not None and getattr(defender, "_help_role", None):
         _bump(analytics_of(defender).setdefault("help_def", {}).setdefault(defender._help_role, {}), "m")
     if shot_type == "three":
@@ -16306,7 +16315,7 @@ def run_late_game_last_shot_possession(off: Team, dff: Team, period: int, period
     shooter.fga += 1
     if shot_type == "three":
         shooter.tpa += 1
-    record_shot_diet(off, shot_type, context, shooter, defender, quality_mult=final_quality_mult)
+    record_shot_diet(off, shot_type, context, shooter, defender, quality_mult=final_quality_mult, passer=last_passer)
 
     if random.random() < make_prob:
         pts = 3 if shot_type == "three" else 2
@@ -16492,7 +16501,7 @@ def run_late_game_quick_possession(off: Team, dff: Team, period: int, period_tim
     shooter.fga += 1
     if shot_type == "three":
         shooter.tpa += 1
-    record_shot_diet(off, shot_type, context, shooter, defender, quality_mult=final_quality_mult)
+    record_shot_diet(off, shot_type, context, shooter, defender, quality_mult=final_quality_mult, passer=last_passer)
 
     if random.random() < make_prob:
         pts = 3 if shot_type == "three" else 2
@@ -22716,7 +22725,7 @@ def _simulate_possession(off: Team, dff: Team,
         time.sleep(SLEEP * 0.7)
 
         shooter.fga += 1
-        record_shot_diet(off, shot_type, diet_context, shooter, defender, quality_mult=final_quality_mult)
+        record_shot_diet(off, shot_type, diet_context, shooter, defender, quality_mult=final_quality_mult, passer=last_passer)
         update_shot_rhythm(shooter, False, shot_type)
         if shot_type == "three":
             shooter.tpa += 1
@@ -22761,7 +22770,7 @@ def _simulate_possession(off: Team, dff: Team,
     clear_shot_temp_bonuses(shooter)
 
     shooter.fga += 1
-    record_shot_diet(off, shot_type, diet_context, shooter, defender, quality_mult=final_quality_mult)
+    record_shot_diet(off, shot_type, diet_context, shooter, defender, quality_mult=final_quality_mult, passer=last_passer)
     if shot_type == "three":
         shooter.tpa += 1
 

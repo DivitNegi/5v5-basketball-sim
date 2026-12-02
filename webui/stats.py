@@ -829,6 +829,19 @@ def player_links(runner, source, team, name):
             ast_by[m] = {"all": int(c)}
     for m, regs in (a.get("ast_by_r") or {}).items():
         ast_by.setdefault(m, {"all": sum(regs.values())}).update({r: int(v) for r, v in regs.items()})
+    # teammates' shots off his passes (made or missed): how efficient each one is off him, next to how he shoots overall
+    pass_to = []
+    for m, v in (a.get("pass_to") or {}).items():
+        fga = int(v.get("fga", 0) or 0)
+        if not fga:
+            continue
+        fgm, pts = int(v.get("fgm", 0) or 0), int(v.get("pts", 0) or 0)
+        ms = (players[team].get(m) or {})
+        m_fga, m_fgm, m_tpm = (ms.get(k, 0) or 0 for k in ("fga", "fgm", "tpm"))
+        pass_to.append({"name": m, "fga": fga, "fgm": fgm, "pts": pts, "ast": int((ast_to.get(m) or {}).get("all", 0)),
+                        "fgp": round(100 * fgm / fga, 1), "pps": round(pts / fga, 2),
+                        "all_fgp": round(100 * m_fgm / m_fga, 1) if m_fga else None, "all_pps": round((2 * m_fgm + m_tpm) / m_fga, 2) if m_fga else None})
+    pass_to.sort(key=lambda r: -r["fga"])
     # his own shots by region and how many of his makes came off a pass
     shots = _regions_of(mine.get("shot_diet"))
     assisted_made = {r: sum(int(v.get(r, 0) or 0) for v in (a.get("ast_by_r") or {}).values()) for r, _ in REGIONS}
@@ -910,7 +923,7 @@ def player_links(runner, source, team, name):
     guarded_by_pos = by_position(guarded_by, lambda nm: guarded_by[nm].get("team", owner.get(nm, "")))
     guarded_pos = by_position(guarded, lambda nm: owner.get(nm, ""))
     return {"name": name, "team": team, "source": source, "games": games, "mates": mates, "regions_tracked": bool(a.get("ast_to_r") or a.get("ast_by_r")),
-            "ast_to": ast_to, "ast_by": ast_by, "shot_regions": region_rows, "guarded_by": guarded_by, "guarded": guarded,
+            "ast_to": ast_to, "ast_by": ast_by, "pass_to": pass_to, "shot_regions": region_rows, "guarded_by": guarded_by, "guarded": guarded,
             "guarded_by_pos": guarded_by_pos, "guarded_pos": guarded_pos, "lg_def_pos": lg_def_pos, "lg_shooter_pos": lg_shooter_pos,
             "extras": player_extras(players, team, name)}
 
