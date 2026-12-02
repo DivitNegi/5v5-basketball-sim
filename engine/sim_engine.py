@@ -12638,12 +12638,36 @@ def passer_play_type(shot_play: str, tags) -> str:
     return shot_play
 
 
+def credit_potential_assist(passer: Player, scorer: Player, pts: int):
+    """Every assist is one of the passer's potential assists (shots off his passes): the made shot it came from is filed under him, even
+    when the shot was first filed under another teammate's pass (the assist went to whoever set the play up) or under no pass at all."""
+    mo = getattr(scorer, "_made_off", None)
+    scorer._made_off = None
+    play_key = passer_play_type(scorer._pt_last[1], getattr(scorer, "_pt_tags", set())) if getattr(scorer, "_pt_last", None) else "other"
+    if mo and mo[0] is not passer:   # take the shot off the other passer's line
+        for key, sub in (("pass_to", None), ("ptp", mo[2])):
+            book = analytics_of(mo[0]).get(key) or {}
+            if sub is not None:
+                book = book.get(sub) or {}
+            row = book.get(scorer.name)
+            if row:
+                for f, n in (("fga", 1), ("fgm", 1), ("pts", mo[1])):
+                    row[f] = max(0, row.get(f, 0) - n)
+        mo = None
+    if not mo:   # file it under this passer: a shot off his pass that went in
+        for row in (analytics_of(passer).setdefault("pass_to", {}).setdefault(scorer.name, {}),
+                    analytics_of(passer).setdefault("ptp", {}).setdefault(play_key, {}).setdefault(scorer.name, {})):
+            _bump(row, "fga"); _bump(row, "fgm"); _bump(row, "pts", pts)
+
+
 def record_assist(passer: Player, team: Team, points_created: int):
     emit_broadcast("assist", passer=passer)
     passer.ast += 1
     passer.assist_pts_created = getattr(passer, "assist_pts_created", 0) + points_created
     _bump(analytics_of(passer), "ast_pts", points_created)
     scorer = getattr(team, "_last_fg_scorer", None)
+    if scorer is not None and scorer is not passer:
+        credit_potential_assist(passer, scorer, points_created)
     if scorer is not None and scorer is not passer and getattr(scorer, "_pt_last", None):
         # points created by play type: the assist counts under the play the passer ran (Play types tab, "Pts created")
         pa = analytics_of(passer).setdefault("pta", {}).setdefault(passer_play_type(scorer._pt_last[1], getattr(scorer, "_pt_tags", set())), {})
@@ -13398,6 +13422,9 @@ def analytics_shot(player: Player, shot_type: str, context: str, made: bool):
         x = analytics_of(pp[1]).setdefault("ptp", {}).setdefault(pp[2], {}).setdefault(player.name, {})
         _bump(x, "fgm"); _bump(x, "pts", value)
         player._pp_last = None
+        mo = getattr(player, "_made_off", None)
+        if mo and mo[0] is pp[1]:
+            mo[2] = pp[2]
     global CURRENT_SHOT_FINISH
     CURRENT_SHOT_FINISH = fin   # the make / miss line follows it (no "catches" on a pull-up, no "pulls up" on a catch-and-shoot)
     fn = a.setdefault("fin", {}).setdefault(fin, {})
@@ -13554,10 +13581,13 @@ def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Play
 
 def record_shot_make(team: Team, shot_type: str, context: str = "", player: Player = None, defender: Player = None):
     sp = getattr(player, "_shot_passer", None) if player is not None else None
+    if player is not None:
+        player._made_off = None
     if sp and sp[0] == shot_type:
         pt = analytics_of(sp[1]).setdefault("pass_to", {}).setdefault(player.name, {})
         _bump(pt, "fgm"); _bump(pt, "pts", 3 if shot_type == "three" else 2)
         player._shot_passer = None
+        player._made_off = [sp[1], 3 if shot_type == "three" else 2, None]   # passer, points, his play (filled in by analytics_shot)
     if defender is not None and getattr(defender, "_help_role", None):
         _bump(analytics_of(defender).setdefault("help_def", {}).setdefault(defender._help_role, {}), "m")
     if shot_type == "three":

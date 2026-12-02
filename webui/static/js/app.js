@@ -3162,11 +3162,11 @@ function passToTable(rows, U) {
     return h("td", { class: cls }, `${v.toFixed(digits)}${unit}`, all != null ? h("div", { class: "muted", style: { fontSize: "11px", fontWeight: 400 } }, `overall ${all.toFixed(digits)}${unit}`) : null);
   };
   return [U.sub("Teammates off his passes"),
-    U.note("Every shot a teammate took right off his pass, made or missed. AST can be a bit higher than the makes: plays he set up a pass earlier also count as his assists. Small line: that teammate's own numbers on all his shots. Green = he shoots better off this passer."),
+    U.note("Potential AST: every shot a teammate took off his pass, made or missed. AST: the ones that went in and counted as his assist (every assist is one of these makes). Small line: that teammate's own numbers on all his shots. Green = he shoots better off this passer."),
     h("div", { class: "table-wrap" }, h("table", { class: "stats" },
-      h("thead", {}, h("tr", {}, ["Teammate", "Shots", "FG", "FG%", "PTS", "Pts / shot", "AST"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
-      h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { class: "l" }, U.person ? U.person(r.name) : r.name), h("td", {}, r.fga), h("td", {}, `${r.fgm}/${r.fga}`),
-        vs(r.fgp, r.all_fgp, "%", 1), h("td", {}, r.pts), vs(r.pps, r.all_pps, "", 2), h("td", {}, r.ast))))))];
+      h("thead", {}, h("tr", {}, ["Teammate", "Potential AST", "AST", "FG", "FG%", "PTS", "Pts / shot"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
+      h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { class: "l" }, U.person ? U.person(r.name) : r.name), h("td", {}, r.fga), h("td", {}, r.ast), h("td", {}, `${r.fgm}/${r.fga}`),
+        vs(r.fgp, r.all_fgp, "%", 1), h("td", {}, r.pts), vs(r.pps, r.all_pps, "", 2))))))];
 }
 function defenseExtras(X, games, U) {
   const out = [];
@@ -3225,11 +3225,11 @@ function ppCreatedTable(cr, games = 0) {
     return h("div", {},
       h("div", { class: "pp-sub", style: { margin: "4px 2px 6px", fontSize: "13px" } }, `Who he assisted on ${r.label.toLowerCase()} · ${tot} assist${tot === 1 ? "" : "s"}`),
       h("div", { class: "table-wrap" }, h("table", { class: "stats" },
-        h("thead", {}, h("tr", {}, ["Teammate", "Share of these assists", "AST", "PTS off them", "A game", "Shots off his passes", "FG%", "Pts / shot"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
+        h("thead", {}, h("tr", {}, ["Teammate", "Share of these assists", "AST", "PTS off them", "A game", "Potential AST", "FG%", "Pts / shot"].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)))),
         h("tbody", {}, dt.to.map(([name, ast, pts, fga = 0, fgm = 0, spts = 0]) => h("tr", {}, h("td", { class: "l" }, h("div", { class: "pcell" }, faceEl(name), h("span", { class: "pname" }, name))),
           h("td", { class: "l" }, bar(tot ? 100 * ast / tot : 0, tot ? Math.max(1, 100 * dt.to[0][1] / tot) : 1)), h("td", {}, ast), h("td", {}, pts), h("td", {}, games ? (ast / games).toFixed(1) : "–"),
-          h("td", {}, fga ? `${fgm}/${fga}` : "–"), h("td", {}, fga ? `${(100 * fgm / fga).toFixed(1)}%` : "–"), h("td", { class: "pts" }, fga ? (spts / fga).toFixed(2) : "–")))))),
-      h("div", { class: "muted", style: { fontSize: "12px", margin: "6px 2px 0" } }, "Shots off his passes: every shot that teammate took right off his pass on this play, made or missed (recorded for games played from now on)."));
+          h("td", {}, fga || "–"), h("td", {}, fga ? `${(100 * fgm / fga).toFixed(1)}%` : "–"), h("td", { class: "pts" }, fga ? (spts / fga).toFixed(2) : "–")))))),
+      h("div", { class: "muted", style: { fontSize: "12px", margin: "6px 2px 0" } }, "Potential AST: every shot that teammate took off his pass on this play, made or missed; AST are the ones that went in as his assist. FG% and points per shot are on all of them (recorded for games played from now on)."));
   };
   const toggle = (r, tr) => {
     const next = tr.nextElementSibling;
