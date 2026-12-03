@@ -3036,6 +3036,12 @@ async function ppSplits(root, d, source, openGames = null) {
   const rb = S2.rebounding || {}, rt = (rb.contested || 0) + (rb.uncontested || 0);
   out.push(sub("Rebounding"), note("Contested = a real rebounder on the other team was in the fight for it."));
   out.push(rt ? ppTable(["Contested", "Uncontested", "Contested share"], [[rb.contested, rb.uncontested, `${(100 * rb.contested / rt).toFixed(1)}%`]]) : h("div", { class: "muted" }, "Recorded for games played from now on."));
+  const ch = rb.chances || {};
+  if ((ch.o_ch || 0) + (ch.d_ch || 0)) {
+    const g = rb.games || 1, row = (label, c, w) => [label, c || 0, ((c || 0) / g).toFixed(1), w || 0, c ? `${(100 * (w || 0) / c).toFixed(1)}%` : "–"];
+    out.push(h("div", { class: "muted", style: { fontSize: "12px", margin: "10px 0 4px" } }, "Rebound chances: misses where he was close enough to get it (like NBA tracking's within a few feet). Chance % = how many of those he came down with."),
+      ppTable(["", "Chances", "A game", "Rebounds", "Chance %"], [row("Offensive", ch.o_ch, ch.o_won), row("Defensive", ch.d_ch, ch.d_won), row("Total", (ch.o_ch || 0) + (ch.d_ch || 0), (ch.o_won || 0) + (ch.d_won || 0))]));
+  }
   const over = Object.entries(rb.over || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (over.length) out.push(h("div", { class: "muted", style: { fontSize: "12px", margin: "8px 0 4px" } }, "Who he out-rebounded most"), ppTable(["Player", "Boards won"], over.map(([n2, c]) => [h("div", { class: "pcell" }, faceEl(n2), n2), c])));
   root.replaceChildren(...out);

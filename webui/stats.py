@@ -1074,7 +1074,8 @@ def player_splits(runner, source, team, name):
                              "reb": round((x.get("reb", 0) or 0) / n, 1), "ast": round((x.get("ast", 0) or 0) / n, 1)}])
     order = {"early": 0, "middle": 1, "late": 2, "transition / other": 3}
     clock = sorted(([k, v] for k, v in (a.get("clock") or {}).items()), key=lambda kv: order.get(kv[0], 9))
-    reb = {"contested": a.get("reb_contested", 0) or 0, "uncontested": a.get("reb_uncontested", 0) or 0, "over": a.get("reb_over") or {}}
+    reb = {"contested": a.get("reb_contested", 0) or 0, "uncontested": a.get("reb_uncontested", 0) or 0, "over": a.get("reb_over") or {},
+           "chances": a.get("reb_ch") or {}, "games": max(1, st.get("games", 1) or 1)}
     def longest_run(cond):
         best, cur = [], []
         for g in games:

@@ -13945,6 +13945,9 @@ def rebound_weight(player: Player, miss_type: str, offensive: bool) -> float:
     return max(0.001, rating_weight * position_mult * motor * glass_share_damper * glass)
 
 
+REBOUND_CHANCE_NEAR = 0.10   # how often the best-placed player who did not get a rebound still had a chance at it (rebound chances)
+
+
 def choose_rebounder(off: Team, dff: Team, miss_type: str) -> Tuple[Team, Player]:
     if SHOT_RESULT_HOOK is not None:
         SHOT_RESULT_HOOK("miss")   # a rebound is needed, so the line just printed was a miss (blocked shots print their line before the attempt is recorded)
@@ -13998,6 +14001,21 @@ def choose_rebounder(off: Team, dff: Team, miss_type: str) -> Tuple[Team, Player
         rebounder.dreb_stat += 1
     team.team_reb += 1
     team.last_rebounder = rebounder
+    # rebound chances (like NBA tracking, players within a few feet of the ball): whoever got it, plus anyone else who was close enough --
+    # likelier the better placed he was (his rebound weight against the best on the floor). About 1 in 10 for the best-placed player.
+    try:
+        weights_all = {p: rebound_weight(p, miss_type, offensive=True) for p in off.on_floor}
+        weights_all.update({p: rebound_weight(p, miss_type, offensive=False) for p in dff.on_floor})
+        top = max(weights_all.values(), default=0) or 1.0
+        near = {rebounder} | {p for p, w in weights_all.items() if p is not rebounder and random.random() < REBOUND_CHANCE_NEAR * w / top}
+        for p in near:
+            kind = "o" if p in off.on_floor else "d"
+            ch = analytics_of(p).setdefault("reb_ch", {})
+            _bump(ch, kind + "_ch")
+            if p is rebounder:
+                _bump(ch, kind + "_won")
+    except Exception:
+        pass
     # contested = an opponent was in the fight for it
     try:
         other = dff if team is off else off
