@@ -2390,6 +2390,7 @@ async function openTeamCard(team) {
         h("div", { class: "pc-panel" }, h("h4", {}, "Latest games"), d.recent.length ? h("table", { class: "stats" }, h("tbody", {}, rows)) : h("div", { class: "muted" }, "No games played yet."), h("div", { class: "muted", style: { fontSize: "12px", marginTop: "8px" } }, "Click a game for its box score"),
           d.upcoming?.length ? h("div", {}, h("h4", { style: { marginTop: "14px" } }, "Next up"), h("table", { class: "stats" }, h("tbody", {}, d.upcoming.map((x, i) => h("tr", { class: i === 0 ? "upcoming next" : "upcoming" }, h("td", { class: "l" }, `${x.home ? "vs" : "@"} ${shortTeam(identOf(x.opp).short || x.opp)}`), h("td", { class: "muted" }, `Game ${x.game}`)))))) : null)),
       ...(d.insights ? teamInsights(d.insights, id, team) : []),
+      d.four_factors ? fourFactorsPanel(d.four_factors) : null,
       d.lineups ? h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Lineups"),
         h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, `Most-used five-man units (${d.lineups.min_poss}+ possessions together) and two-man pairings: points scored and allowed per 100 possessions.`),
         lineupTable("Five-man unit", d.lineups.fives, (u) => u.players.map(lastNameOf).join(" · ")),
@@ -3520,6 +3521,21 @@ async function ppHighs(root, team, name, openGame) {
   list();
 }
 
+// Dean Oliver's four factors on offense and defense, with pace and the ratings: rank among the teams and the league average
+const ordSuf = (n) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+function fourFactorsPanel(ff) {
+  const cell = (x, unit = "") => x ? h("td", { class: x.rank == null ? "" : x.rank <= Math.ceil(x.of / 3) ? "pm-pos" : x.rank > x.of - Math.ceil(x.of / 3) ? "pm-neg" : "" },
+    `${x.value}${unit}`, x.rank != null ? h("div", { class: "muted", style: { fontSize: "11px", fontWeight: 400 } }, `${x.rank}${ordSuf(x.rank)} · lg ${x.league}${unit}`) : null) : h("td", {}, "–");
+  const rows = [["Shooting (eFG%)", "off_efg", "def_efg", "%"], ["Turnovers (TOV%)", "off_tov", "def_tov", "%"], ["Offensive rebounding (ORB% / opp. ORB% as DRB%)", "off_orb", "def_drb", "%"], ["Free throws (FT per FGA)", "off_ftr", "def_ftr", "%"]];
+  const tile = (k, x, unit = "") => h("div", { class: "tile" }, h("div", { class: "k" }, k), h("div", { class: "v" }, x ? `${k === "Net rating" && x.value > 0 ? "+" : ""}${x.value}${unit}` : "–"),
+    x?.rank != null ? h("div", { class: "muted", style: { fontSize: "11px" } }, `rank ${x.rank} of ${x.of} · lg ${x.league}`) : x ? h("div", { class: "muted", style: { fontSize: "11px" } }, `lg ${x.league}`) : null);
+  return h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Four factors"),
+    h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, "How games are won (Dean Oliver): shooting, taking care of the ball, offensive rebounds and getting to the line, on offense and on defense. Green = top third of the league, red = bottom third. Ratings are points per 100 possessions."),
+    h("div", { class: "stat-tiles", style: { marginBottom: "10px" } }, tile("Pace", ff.pace), tile("Off rating", ff.ortg), tile("Def rating", ff.drtg), tile("Net rating", ff.net)),
+    h("div", { class: "table-wrap" }, h("table", { class: "stats" },
+      h("thead", {}, h("tr", {}, ["Factor", "Offense", "Defense"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
+      h("tbody", {}, rows.map(([label, o, dk, unit]) => h("tr", {}, h("td", { class: "l" }, label), cell(ff[o], unit), cell(ff[dk], unit)))))));
+}
 // a lineup table (five-man units or two-man pairings) whose headers sort it: click a header to rank by it, again to flip the order
 function lineupTable(firstCol, units, nameOf) {
   const keys = [null, "poss", "off", "def", "net"];

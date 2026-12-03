@@ -555,6 +555,52 @@ def team_card_roster(runner, team):
     return out
 
 
+def _four_factors(t):
+    """Dean Oliver's four factors on both ends, pace and ratings for one team's totals (None where the data is missing)."""
+    g = max(1, t.get("games", 0) or 1)
+    get = lambda k: t.get(k, 0) or 0
+    if not get("fga") or not get("opp_fga"):
+        return None
+    poss = lambda p: get(p + "fga") + 0.44 * get(p + "fta") - get(p + "oreb") + get(p + "tov")
+    own, opp = poss(""), poss("opp_")
+    avg_poss = (own + opp) / 2
+    out = {
+        "off_efg": 100 * (get("fgm") + 0.5 * get("tpm")) / get("fga"),
+        "off_tov": 100 * get("tov") / max(1, get("fga") + 0.44 * get("fta") + get("tov")),
+        "off_orb": 100 * get("oreb") / max(1, get("oreb") + get("opp_dreb")),
+        "off_ftr": 100 * get("ftm") / get("fga"),
+        "def_efg": 100 * (get("opp_fgm") + 0.5 * get("opp_tpm")) / get("opp_fga"),
+        "def_tov": 100 * get("opp_tov") / max(1, get("opp_fga") + 0.44 * get("opp_fta") + get("opp_tov")),
+        "def_drb": 100 * get("dreb") / max(1, get("dreb") + get("opp_oreb")),
+        "def_ftr": 100 * get("opp_ftm") / get("opp_fga"),
+        "pace": avg_poss / g,
+        "ortg": 100 * get("pts") / max(1, avg_poss),
+        "drtg": 100 * get("opp_pts") / max(1, avg_poss),
+    }
+    out["net"] = out["ortg"] - out["drtg"]
+    return out
+
+
+# which way is better for each: True = higher is better
+FOUR_FACTOR_BETTER = {"off_efg": True, "off_tov": False, "off_orb": True, "off_ftr": True, "def_efg": False, "def_tov": True, "def_drb": True,
+                      "def_ftr": False, "pace": None, "ortg": True, "drtg": False, "net": True}
+
+
+def four_factors_block(teams, team):
+    """The team's four factors, pace and ratings, each with its rank among the teams and the league average."""
+    all_ff = {n: f for n, f in ((n, _four_factors(t)) for n, t in teams.items()) if f}
+    mine = all_ff.get(team)
+    if not mine:
+        return None
+    out = {}
+    for k, v in mine.items():
+        vals = [f[k] for f in all_ff.values()]
+        better = FOUR_FACTOR_BETTER.get(k)
+        rank = None if better is None else 1 + sum(1 for x in vals if (x > v + 1e-9 if better else x < v - 1e-9))
+        out[k] = {"value": round(v, 1), "rank": rank, "of": len(vals), "league": round(sum(vals) / len(vals), 1)}
+    return out
+
+
 def team_card_payload(runner, team):
     sec = runner.sections or {}
     teams = sec.get("_season_team_totals") or sec.get("_playoff_team_totals") or sec.get("_series_team_totals") or {}
@@ -597,7 +643,7 @@ def team_card_payload(runner, team):
     played = [x for x in games if x.get("mine") is not None]
     return {"lineups": team_lineups(runner, team), "assist_net": team_assist_network(runner, team), "roster": team_card_roster(runner, team), "team": team, "games": int(g), "per_game": per, "ranks": ranks, "pool": len(teams),
             "recent": list(reversed(played[-8:])), "upcoming": schedule_payload(runner, team)["upcoming"][:5], "wins": sum(1 for x in played if x["win"]), "losses": sum(1 for x in played if not x["win"]),
-            "insights": _team_insights(runner, team)}
+            "insights": _team_insights(runner, team), "four_factors": four_factors_block(teams, team)}
 
 
 HIGHS_STATS = {"PTS": "pts", "REB": "reb", "OREB": "oreb", "DREB": "dreb", "AST": "ast", "STL": "stl", "BLK": "blk", "3PM": "tpm", "3PA": "tpa",
