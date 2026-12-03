@@ -991,7 +991,27 @@ def player_extras(players, team, name):
         "stl_on": a.get("stl_on") or {}, "blk_on": a.get("blk_on") or {}, "blk_r": a.get("blk_r") or {}, "fouls_on": a.get("fouls_on") or {},
         "matchup_poss": {"pts": pts, "poss": poss, "tov": tov, "ppp": round(pts / poss, 2) if poss else None, "lg_ppp": round(lp / lpo, 2) if lpo else None},
         "def_track": _def_tracking(players, mine, games),
+        "touch_track": _touch_tracking(mine, games),
     }
+
+
+def _touch_tracking(mine, games):
+    """NBA-tracking style ball numbers: touches (half-court trips where he had the ball), drives (his drives that ended in his own shot plus
+    the ones he kicked out of), paint and elbow touches that ended in his shot, and points per touch."""
+    a = mine.get("analytics") or {}
+    fin = a.get("fin") or {}
+    drive_fin = [fin.get(k) or {} for k in ("drive_layup", "drive_floater", "drive_dunk")]
+    d_fga = sum(int(v.get("fga", 0) or 0) for v in drive_fin); d_fgm = sum(int(v.get("fgm", 0) or 0) for v in drive_fin)
+    d_pts = sum(int(v.get("pts", 0) or 0) for v in drive_fin)
+    kicks = sum(int(v.get("fga", 0) or 0) for v in ((a.get("ptp") or {}).get("dribble") or {}).values())   # shots off his passes out of drives
+    diet = mine.get("shot_diet") or {}
+    paint = sum(int(diet.get(k, 0) or 0) for k in ("rim", "dunk", "post", "post_fade"))
+    elbow = int(diet.get("mid_elbow", 0) or 0)
+    touches = int(a.get("touches", 0) or 0)
+    g = max(1, games)
+    return {"touches": touches, "touches_g": round(touches / g, 1), "pts_per_touch": round((mine.get("pts", 0) or 0) / touches, 2) if touches else None,
+            "drives_g": round((d_fga + kicks) / g, 1), "drive_fg": round(100 * d_fgm / d_fga, 1) if d_fga else None, "drive_pps": round(d_pts / d_fga, 2) if d_fga else None,
+            "drive_kicks_g": round(kicks / g, 1), "paint_g": round(paint / g, 1), "elbow_g": round(elbow / g, 1)}
 
 
 def _def_tracking(players, mine, games):

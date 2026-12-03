@@ -2982,6 +2982,7 @@ async function ppLinks(offView, defView, d, source) {
         vsLeague(r.pct, r.lg_pct, "%", true), h("td", {}, r.per_game), vsLeague(r.share, r.lg_share, "%", null),
         vsLeague(r.pts_per_shot, r.lg_pts_per_shot, "", true), vsLeague(r.assisted_pct, r.lg_assisted_pct, "%", null)))))),
     note("Small line under each number: the league average on the same shots. Green = better than the league, red = worse (share and assisted are just style). Makes assisted: the share of his made shots in that region that came off a teammate's assist; the rest he created himself."),
+    ...touchTable((L.extras || {}).touch_track, { sub, note }),
     regionList("Who he assisted the most", regNote, ["Teammate", "Assists"], (reg) => count(L.ast_to, reg)),
     ...passToTable(L.pass_to, { sub, note, person }),
     regionList("Who assisted him the most", regNote, ["Teammate", "Assists"], (reg) => count(L.ast_by, reg)),
@@ -3163,6 +3164,16 @@ function offenseExtras(X, games, U) {
   out.push(h("div", { class: "muted", style: { fontSize: "12px", margin: "8px 0 4px" } }, "Who fouled him most"), ppNameList(X.fouled_by, ["Defender", "Fouls"], U));
   out.push(h("div", { class: "muted", style: { fontSize: "12px", margin: "8px 0 4px" } }, "Who blocked him most"), ppNameList(X.blocked_by, ["Defender", "Blocks"], U));
   return out;
+}
+// touches and drives, NBA tracking style
+function touchTable(T, U) {
+  if (!T || !T.touches) return [];
+  return [U.sub("Touches and drives"),
+    U.note("Touches = half-court trips where he had the ball. Drives = his drives that ended in his own shot plus the ones he kicked out of. Paint and elbow = shots he took there."),
+    h("div", { class: "table-wrap" }, h("table", { class: "stats" },
+      h("thead", {}, h("tr", {}, ["Touches", "Pts / touch", "Drives", "Drive FG%", "Drive pts / shot", "Kick-outs off drives", "Paint shots", "Elbow shots"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, h("tr", {}, h("td", {}, `${T.touches_g} a game`), h("td", {}, T.pts_per_touch ?? "–"), h("td", {}, `${T.drives_g} a game`), h("td", {}, T.drive_fg == null ? "–" : `${T.drive_fg}%`),
+        h("td", {}, T.drive_pps ?? "–"), h("td", {}, `${T.drive_kicks_g} a game`), h("td", {}, `${T.paint_g} a game`), h("td", {}, `${T.elbow_g} a game`)))))];
 }
 // teammates' shots off his passes, made or missed: how efficient each one is off him, with that teammate's own overall numbers under it
 function passToTable(rows, U) {

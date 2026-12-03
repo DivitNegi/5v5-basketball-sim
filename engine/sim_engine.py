@@ -21764,7 +21764,14 @@ def _simulate_possession(off: Team, dff: Team,
                 shooter.shot_quality_mult = getattr(shooter, "shot_quality_mult", 1.0) * (1.10 + catch_shoot_badge_quality_bonus(shooter))
             touched.append(shooter)
 
-
+    # touches: everyone who had the ball on this half-court trip (the handler, the passers, the shooter), once each
+    try:
+        holders = {handler, shooter} | ({last_passer} if last_passer is not None else set()) | set(locals().get("touched") or ())
+        for holder in holders:
+            if holder is not None:
+                _bump(analytics_of(holder), "touches")
+    except Exception:
+        pass
 
     defender = matchups.get(shooter, random.choice(dff.on_floor))
     current_handler = shooter
