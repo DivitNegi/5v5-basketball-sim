@@ -2314,9 +2314,16 @@ async function loadBroadcast(){ const d=await api.get("/api/broadcast"),root=$("
 // Tables retain their scroll position and update only when the data changes.
 let statsData = null, statsTimer = null, statsSignature = "", statsRequest = 0;
 let statsSort = {column: -1, direction: 1};
+// While a season (or a game) is running the stats refresh on their own. A refresh rebuilds the controls, so it waits while you are
+// using one (a dropdown open, a box being typed in) and runs at most every few seconds, instead of resetting your pick or cursor.
+const statsBusy = () => { const a = document.activeElement; return !!(a && $("#view-stats").contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName)); };
 function scheduleStats() {
   if (!$("#view-stats").classList.contains("active") || statsTimer) return;
-  statsTimer = setTimeout(() => {statsTimer = null; loadStats().catch(e => toast(e.message,"err"));}, 700);
+  statsTimer = setTimeout(() => {
+    statsTimer = null;
+    if (statsBusy()) { scheduleStats(); return; }   // try again once you are done with the control
+    loadStats().catch(e => toast(e.message,"err"));
+  }, S.active ? 3000 : 700);
 }
 async function loadStats() {
   const request = ++statsRequest;
@@ -4294,7 +4301,7 @@ async function boot() {
     $("#statsKind").value = b.dataset.k; $("#statsKind").dispatchEvent(new Event("change", { bubbles: true }));
   }));
   $("#statsRefresh").addEventListener("click",()=>loadStats().catch(e=>toast(e.message,"err")));
-  for(const id of ["statsKind","statsSource","statsTeam","statsQuarter"]) $("#"+id).addEventListener("change",()=>{statsSignature="";statsSort.column=-1;loadStats().catch(e=>toast(e.message,"err"));});
+  for(const id of ["statsKind","statsSource","statsTeam","statsQuarter"]) $("#"+id).addEventListener("change",(e)=>{e.target.blur();statsSignature="";statsSort.column=-1;loadStats().catch(e=>toast(e.message,"err"));});   // blur: a picked dropdown should not hold off the live refresh
   $("#statsSearch").addEventListener("input",renderStats);
 
   $$("#feedFilter button").forEach((b) => b.addEventListener("click", () => {

@@ -27772,7 +27772,9 @@ def simulate_silent_season_game(factory_a, factory_b, seed=None) -> Tuple[Team, 
         SLEEP = original_sleep
         SIM_FAST_FORWARD = original_fast
         SIM_JUMP_TARGET = original_jump
-        SIM_PAUSED = original_paused
+        # Pause pressed while this quiet game ran flipped the flag from the False it was set to: keep that press instead of
+        # restoring the old value, or a season's Pause would be undone by the next game played here
+        SIM_PAUSED = bool(original_paused) != bool(SIM_PAUSED)
         SIM_SLEEP_SCALE = original_sleep_scale
         GUI_SERIES_UPDATE_QUEUE = original_series_queue
         GUI_SCOREBOARD_QUEUE = original_scoreboard_queue
