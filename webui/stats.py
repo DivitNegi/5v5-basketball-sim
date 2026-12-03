@@ -990,7 +990,33 @@ def player_extras(players, team, name):
         "help_def": a.get("help_def") or {}, "lg_help_def": lg_help,
         "stl_on": a.get("stl_on") or {}, "blk_on": a.get("blk_on") or {}, "blk_r": a.get("blk_r") or {}, "fouls_on": a.get("fouls_on") or {},
         "matchup_poss": {"pts": pts, "poss": poss, "tov": tov, "ppp": round(pts / poss, 2) if poss else None, "lg_ppp": round(lp / lpo, 2) if lpo else None},
+        "def_track": _def_tracking(players, mine, games),
     }
+
+
+def _def_tracking(players, mine, games):
+    """Contests (shots he defended), FG% allowed overall and at the rim (rim protection), deflections (tips and steals), per game, with
+    the league on the same numbers (players with 10+ rim shots defended)."""
+    RIM = ("rim", "dunk")
+    ALL = ("rim", "dunk", "post", "post_fade", "mid", "three")
+    def line(st):
+        dd = st.get("defended_diet") or {}
+        a = st.get("analytics") or {}
+        att = sum(int(dd.get(k, 0) or 0) for k in ALL); made = sum(int(dd.get(k + "_made", 0) or 0) for k in ALL)
+        ra = sum(int(dd.get(k, 0) or 0) for k in RIM); rm = sum(int(dd.get(k + "_made", 0) or 0) for k in RIM)
+        return att, made, ra, rm, int(a.get("deflections", 0) or 0) + int(st.get("stl", 0) or 0)
+    att, made, ra, rm, defl = line(mine)
+    la = lm = lra = lrm = 0
+    for pp in players.values():
+        for st in pp.values():
+            a2, m2, r2, rm2, _ = line(st)
+            la += a2; lm += m2
+            if r2 >= 10:
+                lra += r2; lrm += rm2
+    pct = lambda m, a: round(100 * m / a, 1) if a else None
+    return {"contests": att, "contests_g": round(att / games, 1), "fg_allowed": pct(made, att), "lg_fg_allowed": pct(lm, la),
+            "rim_att": ra, "rim_g": round(ra / games, 1), "rim_allowed": pct(rm, ra), "lg_rim_allowed": pct(lrm, lra),
+            "deflections": defl, "defl_g": round(defl / games, 1), "tracked": bool((mine.get("analytics") or {}).get("deflections") is not None or defl)}
 
 
 

@@ -21560,6 +21560,7 @@ def _simulate_possession(off: Team, dff: Team,
 
         if random.random() < deflection_out_of_bounds_chance(passer_for_entry, shooter, defender_on_receiver):
             print(f"{defender_on_receiver.name} gets a hand on the pass and knocks it out of bounds. {off.name} keep possession.")
+            _bump(analytics_of(defender_on_receiver), "deflections")
             dead_ball_subs(teamA, teamB, period, period_time - possession_time)
             off.inbound_pending = True
             return off, random.randint(2, 5)
@@ -21622,6 +21623,7 @@ def _simulate_possession(off: Team, dff: Team,
 
             if random.random() < deflection_out_of_bounds_chance(shooter, secondary, defender_on_secondary):
                 print(f"{defender_on_secondary.name} deflects the pass out of bounds. {off.name} will inbound.")
+                _bump(analytics_of(defender_on_secondary), "deflections")
                 dead_ball_subs(teamA, teamB, period, period_time - possession_time)
                 off.inbound_pending = True
                 return off, random.randint(2, 5)
@@ -21728,6 +21730,7 @@ def _simulate_possession(off: Team, dff: Team,
 
             if random.random() < deflection_out_of_bounds_chance(passer, next_receiver, defender_on_receiver) * 0.75:
                 print(f"{defender_on_receiver.name} tips the extra pass out of bounds. {off.name} will inbound.")
+                _bump(analytics_of(defender_on_receiver), "deflections")
                 dead_ball_subs(teamA, teamB, period, period_time - possession_time)
                 off.inbound_pending = True
                 return off, random.randint(2, 5)
@@ -22469,6 +22472,7 @@ def _simulate_possession(off: Team, dff: Team,
                 kickout_risk = max(0.01, 0.10 - doubled_player.playmaking * 0.09)
                 if random.random() < deflection_out_of_bounds_chance(doubled_player, kickout, kickout_defender) + kickout_risk:
                     print(f"{kickout_defender.name} reads the kickout and tips it away. {off.name if random.random() < 0.5 else dff.name} scrambles for it.")
+                    _bump(analytics_of(kickout_defender), "deflections")
                     commit_turnover(doubled_player, off, "double team", kickout_defender)
                     dead_ball_subs(teamA, teamB, period, period_time - possession_time)
                     return dff, random.randint(2, 5)

@@ -3182,6 +3182,16 @@ function passToTable(rows, U) {
 }
 function defenseExtras(X, games, U) {
   const out = [];
+  const T = X.def_track;
+  if (T && T.contests) {   // contests, rim protection and deflections, NBA tracking style
+    const vs = (v, lg) => h("td", { class: v == null || lg == null ? "" : v <= lg - 2 ? "pm-pos" : v >= lg + 2 ? "pm-neg" : "" }, v == null ? "–" : `${v}%`,
+      lg != null ? h("div", { class: "muted", style: { fontSize: "11px", fontWeight: 400 } }, `lg ${lg}%`) : null);
+    out.push(U.sub("Defensive tracking"), U.note("Contests = shots he defended. Rim protection = shots at the rim (layups and dunks) with him defending: lower FG% allowed is better (green). Deflections = passes he tipped plus his steals."));
+    out.push(h("div", { class: "table-wrap" }, h("table", { class: "stats" },
+      h("thead", {}, h("tr", {}, ["Contests", "A game", "FG% allowed", "Rim shots defended", "A game", "Rim FG% allowed", "Deflections", "A game"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, h("tr", {}, h("td", {}, T.contests), h("td", {}, T.contests_g), vs(T.fg_allowed, T.lg_fg_allowed), h("td", {}, T.rim_att), h("td", {}, T.rim_g),
+        vs(T.rim_allowed, T.lg_rim_allowed), h("td", {}, T.deflections), h("td", {}, T.defl_g))))));
+  }
   const none = (t) => h("div", { class: "muted" }, t || "Recorded for games played from now on.");
   const hd = X.help_def || {}, lh = X.lg_help_def || {};
   out.push(U.sub("On his man vs as the help"), U.note("Primary = shots by the player he was assigned to; help = shots he contested off someone else. FG% allowed, league under it."));
