@@ -3250,7 +3250,7 @@ function ppCreatedTable(cr, games = 0, mateAll = {}) {
   const toggle = (r, tr) => {
     const next = tr.nextElementSibling;
     if (open.has(r.key)) { open.delete(r.key); if (next && next.classList.contains("pt-sub-row")) next.remove(); }
-    else { open.add(r.key); tr.after(h("tr", { class: "pt-sub-row" }, h("td", { colspan: 12, style: { padding: "6px 0 14px 18px" } }, subTable(r, detail[r.key])))); }
+    else { open.add(r.key); tr.after(h("tr", { class: "pt-sub-row" }, h("td", { colspan: 12, style: { padding: "6px 0 14px 18px" } }, h("div", { class: "pt-sub-fit" }, subTable(r, detail[r.key]))))); }
     tr.firstChild.textContent = `${open.has(r.key) ? "▾" : "▸"} ${r.label}`;
   };
   const row = (r) => {
@@ -3300,9 +3300,9 @@ function ppBreakdownTable(pt, firstCol, blurb, opts = {}) {
     if (open.has(r.key)) { open.delete(r.key); if (next && next.classList.contains("pt-sub-row")) next.remove(); }
     else {
       open.add(r.key);
-      tr.after(h("tr", { class: "pt-sub-row" }, h("td", { colspan: 10, style: { padding: "6px 0 14px 18px" } },
+      tr.after(h("tr", { class: "pt-sub-row" }, h("td", { colspan: 10, style: { padding: "6px 0 14px 18px" } }, h("div", { class: "pt-sub-fit" },
         h("div", { class: "pp-sub", style: { margin: "4px 2px 2px", fontSize: "13px" } }, `How his ${r.label.toLowerCase()} shots finished`),
-        ppBreakdownTable(fb, "Finish", `his ${r.label.toLowerCase()} shots only, by how they ended. League = the league's ${r.label.toLowerCase()} shots.`))));
+        ppBreakdownTable(fb, "Finish", `his ${r.label.toLowerCase()} shots only, by how they ended. League = the league's ${r.label.toLowerCase()} shots.`)))));
     }
     tr.firstChild.textContent = `${open.has(r.key) ? "▾" : "▸"} ${r.label}`;
   };

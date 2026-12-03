@@ -1150,3 +1150,7 @@ select.bld-in { min-width: 0; }
 .rc-card.good .v { color: #4ade80; }
 .rc-card.bad .v { color: #f87171; }
 .rc-card:hover, .rc-card.on { border-color: var(--accent-2); }
+
+/* an opened row's breakdown sits inside the table without widening it: it takes the table's width and scrolls sideways itself */
+.pt-sub-fit { width: 0; min-width: 100%; }
+.pt-sub-fit .table-wrap { overflow-x: auto; }
