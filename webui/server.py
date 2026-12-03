@@ -476,7 +476,7 @@ def _team_insights(runner, team):
 
 
 def team_lineups(runner, team):
-    """Five-man units and two-man pairings: possessions together and points scored / allowed per 100 possessions."""
+    """Five-man units, three-man combos and two-man pairings: possessions together and points scored / allowed per 100 possessions."""
     sec = runner.sections or {}
     tt = (sec.get("_season_team_totals") or sec.get("_playoff_team_totals") or {}).get(team, {})
     units = tt.get("lineups") or {}
@@ -486,26 +486,30 @@ def team_lineups(runner, team):
     def rate(r):
         poss = ((r.get("poss", 0) or 0) + (r.get("dposs", 0) or 0)) / 2
         return poss, (100 * r.get("pf", 0) / poss if poss else None), (100 * r.get("pa", 0) / poss if poss else None)
-    fives, pairs = [], {}
+    from itertools import combinations
+    fives, pairs, trios = [], {}, {}
     for key, r in units.items():
         poss, o, d = rate(r)
         names = key.split("|")
         fives.append({"players": names, "poss": round(poss), "off": round(o, 1) if o is not None else None, "def": round(d, 1) if d is not None else None,
                       "net": round(o - d, 1) if o is not None else None})
-        for i in range(len(names)):
-            for j in range(i + 1, len(names)):
-                pr = pairs.setdefault((names[i], names[j]), {"poss": 0, "dposs": 0, "pf": 0, "pa": 0})
+        for size, book in ((2, pairs), (3, trios)):
+            for combo in combinations(names, size):
+                pr = book.setdefault(combo, {"poss": 0, "dposs": 0, "pf": 0, "pa": 0})
                 for f in pr:
                     pr[f] += r.get(f, 0) or 0
     min_poss = max(30, 0.01 * sum(f["poss"] for f in fives))
-    fives = sorted((f for f in fives if f["poss"] >= min_poss), key=lambda f: -f["poss"])[:12]
-    pair_rows = []
-    for (x, y), r in pairs.items():
-        poss, o, d = rate(r)
-        if poss >= 100:
-            pair_rows.append({"players": [x, y], "poss": round(poss), "off": round(o, 1), "def": round(d, 1), "net": round(o - d, 1)})
-    pair_rows.sort(key=lambda r: -r["poss"])
-    return {"fives": fives, "pairs": pair_rows[:15], "min_poss": round(min_poss)}
+    fives = sorted((f for f in fives if f["poss"] >= min_poss), key=lambda f: -f["poss"])[:60]
+
+    def combo_rows(book, need):
+        out = []
+        for names, r in book.items():
+            poss, o, d = rate(r)
+            if poss >= need:
+                out.append({"players": list(names), "poss": round(poss), "off": round(o, 1), "def": round(d, 1), "net": round(o - d, 1)})
+        return sorted(out, key=lambda r: -r["poss"])[:60]
+    players = sorted({n for f in units for n in f.split("|")})
+    return {"fives": fives, "trios": combo_rows(trios, 150), "pairs": combo_rows(pairs, 100), "min_poss": round(min_poss), "players": players}
 
 
 def team_assist_network(runner, team):

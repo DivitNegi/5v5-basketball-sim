@@ -2391,10 +2391,7 @@ async function openTeamCard(team) {
           d.upcoming?.length ? h("div", {}, h("h4", { style: { marginTop: "14px" } }, "Next up"), h("table", { class: "stats" }, h("tbody", {}, d.upcoming.map((x, i) => h("tr", { class: i === 0 ? "upcoming next" : "upcoming" }, h("td", { class: "l" }, `${x.home ? "vs" : "@"} ${shortTeam(identOf(x.opp).short || x.opp)}`), h("td", { class: "muted" }, `Game ${x.game}`)))))) : null)),
       ...(d.insights ? teamInsights(d.insights, id, team) : []),
       d.four_factors ? fourFactorsPanel(d.four_factors) : null,
-      d.lineups ? h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Lineups"),
-        h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, `Most-used five-man units (${d.lineups.min_poss}+ possessions together) and two-man pairings: points scored and allowed per 100 possessions.`),
-        lineupTable("Five-man unit", d.lineups.fives, (u) => u.players.map(lastNameOf).join(" · ")),
-        d.lineups.pairs.length ? h("div", { style: { marginTop: "10px" } }, lineupTable("Two-man pairing", d.lineups.pairs, (u) => u.players.join(" + "))) : null) : null,
+      d.lineups ? lineupsPanel(d.lineups) : null,
       d.assist_net ? h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Assist network"),
         h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, "Row = the passer, column = the scorer: how many times he assisted him this season."),
         h("div", { class: "table-wrap" }, h("table", { class: "stats" },
@@ -3535,6 +3532,26 @@ function fourFactorsPanel(ff) {
     h("div", { class: "table-wrap" }, h("table", { class: "stats" },
       h("thead", {}, h("tr", {}, ["Factor", "Offense", "Defense"].map((c, i) => h("th", { class: i === 0 ? "l" : "" }, c)))),
       h("tbody", {}, rows.map(([label, o, dk, unit]) => h("tr", {}, h("td", { class: "l" }, label), cell(ff[o], unit), cell(ff[dk], unit)))))));
+}
+// the team's lineups: five-man units, three-man combos and two-man pairings, filtered to the ones with / without a player
+function lineupsPanel(L) {
+  const st = { with: "", without: "" };
+  const body = h("div", {});
+  const pick = (label, key) => h("label", { class: "fsel" }, h("span", { class: "muted" }, label),
+    h("select", { onchange: (e) => { st[key] = e.target.value; draw(); } }, ["", ...(L.players || [])].map((n) => h("option", { value: n }, n || "Anyone"))));
+  const keep = (u) => (!st.with || u.players.includes(st.with)) && (!st.without || !u.players.includes(st.without));
+  const draw = () => {
+    const f = (L.fives || []).filter(keep), t = (L.trios || []).filter(keep), p = (L.pairs || []).filter(keep);
+    const none = h("div", { class: "muted", style: { margin: "6px 2px" } }, "No units with that filter.");
+    body.replaceChildren(
+      f.length ? lineupTable("Five-man unit", f.slice(0, st.with || st.without ? 60 : 12), (u) => u.players.map(lastNameOf).join(" · ")) : none,
+      h("div", { style: { marginTop: "10px" } }, t.length ? lineupTable("Three-man combo", t.slice(0, 20), (u) => u.players.map(lastNameOf).join(" · ")) : none),
+      h("div", { style: { marginTop: "10px" } }, p.length ? lineupTable("Two-man pairing", p.slice(0, 20), (u) => u.players.join(" + ")) : none));
+  };
+  draw();
+  return h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, "Lineups"),
+    h("div", { class: "muted", style: { fontSize: "12.5px", margin: "-2px 0 6px" } }, `Most-used five-man units (${L.min_poss}+ possessions together), three-man combos (150+) and two-man pairings (100+): points scored and allowed per 100 possessions. Pick a player to see only the units with him, or without him. Click a header to rank.`),
+    h("div", { class: "filters" }, pick("With", "with"), pick("Without", "without")), body);
 }
 // a lineup table (five-man units or two-man pairings) whose headers sort it: click a header to rank by it, again to flip the order
 function lineupTable(firstCol, units, nameOf) {
