@@ -1154,3 +1154,8 @@ select.bld-in { min-width: 0; }
 /* an opened row's breakdown sits inside the table without widening it: it takes the table's width and scrolls sideways itself */
 .pt-sub-fit { width: 0; min-width: 100%; }
 .pt-sub-fit .table-wrap { overflow-x: auto; }
+
+/* the player's rolling form chart */
+.form-chart .fc-grid { stroke: var(--line); stroke-width: 1; }
+.form-chart .fc-avg { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 5 5; }
+.form-chart .fc-ax { fill: var(--muted); font-size: 11px; }

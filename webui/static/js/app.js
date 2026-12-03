@@ -3321,6 +3321,55 @@ function oppShort(nm, team) {
   if (!o.short) return nm || "";
   return o.year && (o.year !== me.year || o.short === me.short) ? `${o.year} ${o.short}` : o.short;
 }
+// Game Score (John Hollinger): one number for a game. ~10 is an average game, 40 a great one.
+function gameScore(r) {
+  const reb = r.reb || 0, oreb = r.oreb ?? Math.round(reb * 0.25), dreb = r.dreb ?? reb - oreb;
+  return (r.pts || 0) + 0.4 * (r.fgm || 0) - 0.7 * (r.fga || 0) - 0.4 * ((r.fta || 0) - (r.ftm || 0)) + 0.7 * oreb + 0.3 * dreb
+    + (r.stl || 0) + 0.7 * (r.ast || 0) + 0.7 * (r.blk || 0) - 0.4 * (r.pf || 0) - (r.tov || 0);
+}
+// His regular season as a line chart: the 10-game rolling average of points, Game Score or TS%, game by game
+function rollingForm(items, team, name) {
+  const games = (items || []).map((it) => ({ g: Number(it.game), r: it.snap.teams.find((t) => t.name === team)?.box.find((x) => x.name === name) }))
+    .filter((x) => x.r && ((x.r.min || 0) > 0 || (x.r.fga || 0) > 0)).sort((a, b) => a.g - b.g);
+  if (games.length < 5) return null;
+  const stats = {
+    PTS: { get: (r) => r.pts || 0, fmt: (v) => v.toFixed(1) },
+    GmSc: { get: gameScore, fmt: (v) => v.toFixed(1) },
+    "TS%": { agg: (rs) => { const p = rs.reduce((a, r) => a + (r.pts || 0), 0), t = rs.reduce((a, r) => a + 2 * ((r.fga || 0) + 0.44 * (r.fta || 0)), 0); return t ? 100 * p / t : 0; }, fmt: (v) => `${v.toFixed(1)}%` },
+  };
+  const N = 10;
+  let pick = "PTS";
+  const wrap = h("div", { class: "pc-panel", style: { marginBottom: "12px" } });
+  const draw = () => {
+    const st = stats[pick];
+    const vals = games.map((_, i) => {
+      const win = games.slice(Math.max(0, i - N + 1), i + 1).map((x) => x.r);
+      return st.agg ? st.agg(win) : win.reduce((a, r) => a + st.get(r), 0) / win.length;
+    });
+    const single = games.map((x) => (st.agg ? st.agg([x.r]) : st.get(x.r)));
+    const season = st.agg ? st.agg(games.map((x) => x.r)) : single.reduce((a, b) => a + b, 0) / single.length;
+    const W = 640, H = 170, L = 34, R = 10, T = 12, B = 22;
+    const lo = Math.min(...vals, season) * 0.9, hi = Math.max(...vals, season) * 1.06 || 1;
+    const x = (i) => L + (games.length > 1 ? (i / (games.length - 1)) * (W - L - R) : 0), y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+    const line = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "form-chart", style: "width:100%;height:auto" });
+    const color = chartColor(identOf(team));
+    const ticks = [lo, (lo + hi) / 2, hi];
+    svg.innerHTML = ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="fc-grid"/><text x="${L - 4}" y="${y(t) + 4}" text-anchor="end" class="fc-ax">${st.fmt(t).replace(".0", "")}</text>`).join("")
+      + `<line x1="${L}" x2="${W - R}" y1="${y(season)}" y2="${y(season)}" class="fc-avg"/>`
+      + `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>`
+      + games.map((gm, i) => `<circle cx="${x(i)}" cy="${y(vals[i])}" r="6" fill="transparent"><title>Game ${gm.g}: ${st.fmt(single[i])} this game · ${st.fmt(vals[i])} over the last ${Math.min(N, i + 1)}</title></circle>`).join("")
+      + `<text x="${L}" y="${H - 4}" class="fc-ax">Game ${games[0].g}</text><text x="${W - R}" y="${H - 4}" text-anchor="end" class="fc-ax">Game ${games[games.length - 1].g}</text>`;
+    const best = vals.indexOf(Math.max(...vals)), worst = vals.indexOf(Math.min(...vals));
+    wrap.replaceChildren(
+      h("div", { style: { display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" } }, h("h4", { style: { margin: 0 } }, "Form · 10-game rolling average"),
+        h("div", { class: "seg small" }, Object.keys(stats).map((k) => h("button", { class: k === pick ? "on" : "", onclick: () => { pick = k; draw(); } }, k)))),
+      svg,
+      h("div", { class: "muted", style: { fontSize: "12px" } }, `Season ${st.fmt(season)} (dashed line) · hottest stretch ${st.fmt(vals[best])} ending game ${games[best].g} · coldest ${st.fmt(vals[worst])} ending game ${games[worst].g}. Hover the line for each game.`));
+  };
+  draw();
+  return wrap;
+}
 async function ppCollectGames(team, name) {
   let season = [];
   try { BR.data = await api.get("/api/bracket"); } catch { BR.data = BR.data || {}; }
@@ -3364,17 +3413,19 @@ async function ppGameLog(root, team, name, openItem = null, filter = null) {
   const row = (it) => {
     const mine = it.snap.teams.find((t) => t.name === team), opp = it.snap.teams.find((t) => t.name !== team), r = mine.box.find((x) => x.name === name);
     const dnp = !((r.min || 0) > 0 || (r.fga || 0) > 0 || (r.pts || 0) > 0), win = mine.score > (opp?.score ?? 0);
-    const cells = dnp ? [h("td", { class: "muted", colspan: 11 }, "DNP")]
-      : [h("td", {}, Number(r.min || 0).toFixed(1)), h("td", { class: "pts" }, r.pts), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov ?? 0),
+    const cells = dnp ? [h("td", { class: "muted", colspan: 12 }, "DNP")]
+      : [h("td", {}, Number(r.min || 0).toFixed(1)), h("td", { class: "pts" }, r.pts), h("td", { title: "Game Score (Hollinger)" }, gameScore(r).toFixed(1)), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov ?? 0),
          h("td", {}, `${r.fgm}/${r.fga}`), h("td", {}, `${r.tpm}/${r.tpa}`), h("td", {}, `${r.ftm ?? 0}/${r.fta ?? 0}`), h("td", {}, r.pm > 0 ? `+${r.pm}` : String(r.pm ?? ""))];
     return h("tr", { class: "pl-row", title: "Open his card for this game", onclick: () => card(it) },
       h("td", { class: "l" }, it.label), h("td", { class: "l" }, h("div", { class: "pcell" }, logoEl(identOf(opp?.name || "")), shortOf(opp?.name))),
       h("td", { class: win ? "pm-pos" : "pm-neg" }, `${win ? "W" : "L"} ${mine.score}-${opp?.score ?? 0}`), ...cells,
       h("td", {}, h("button", { class: "btn small", title: "Both teams' full box score for this game", onclick: (e) => { e.stopPropagation(); showBox(it); } }, "Box score")));
   };
-  const head = h("tr", {}, ["Game", "Opponent", "Result", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TO", "FG", "3P", "FT", "+/-", ""].map((c, i) => h("th", { class: i < 2 ? "l" : "" }, c)));
+  const head = h("tr", {}, ["Game", "Opponent", "Result", "MIN", "PTS", "GmSc", "REB", "AST", "STL", "BLK", "TO", "FG", "3P", "FT", "+/-", ""].map((c, i) => h("th", { class: i < 2 ? "l" : "", title: c === "GmSc" ? "Game Score: one number for the whole game (Hollinger). About 10 is an average game, 40 is a great one." : undefined }, c)));
   const back = filter ? h("div", { class: "filters" }, h("button", { class: "btn", onclick: () => ppGameLog(root, team, name) }, "‹ All games")) : null;
-  const list = () => root.replaceChildren(...(back ? [back] : []), ...(groups.length ? groups.map(([title, items]) => h("div", { class: "pp-group" }, h("h4", {}, title),
+  const seasonItems = (groups.find(([t]) => t.startsWith("Regular")) || [null, []])[1];
+  const form = !filter ? rollingForm(seasonItems, team, name) : null;
+  const list = () => root.replaceChildren(...(back ? [back] : []), ...(form ? [form] : []), ...(groups.length ? groups.map(([title, items]) => h("div", { class: "pp-group" }, h("h4", {}, title),
     h("div", { class: "table-wrap" }, h("table", { class: "stats" }, h("thead", {}, head.cloneNode(true)), h("tbody", {}, items.map(row)))))) : [h("div", { class: "empty" }, "No games.")]));
   // both teams' full box score: a regular-season game comes from the season box score (its snapshot only holds his own line);
   // playoff and watched games already carry both teams' full boxes
