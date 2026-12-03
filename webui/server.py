@@ -724,14 +724,16 @@ def game_box_payload(runner, gid):
         trs.sort(key=lambda r: (-r[idx["pts"]], -r[idx["min"]]))
         ident = team_identity(name)
         teams.append({"name": name, "short": ident["short"], "logo": ident["logo"], "color": ident["color"], "initials": ident["initials"],
-                      "score": int(m.group(1)) if m else 0, "extras": extras.get(name, {}),
+                      "score": int(m.group(1)) if m else 0, "extras": {k: v for k, v in (extras.get(name) or {}).items() if not str(k).startswith("_")},
                       "players": [{"name": r[idx["player"]], "pos": r[idx["pos"]] if "pos" in idx else "", "st": bool(r[idx["st"]]) if "st" in idx else False,
                                    "min": round(r[idx["min"]], 1), "pts": r[idx["pts"]], "reb": r[idx["reb"]], "ast": r[idx["ast"]], "stl": r[idx["stl"]],
                                    "blk": r[idx["blk"]], "tov": r[idx["tov"]], "oreb": r[idx["oreb"]], "dreb": r[idx["dreb"]], "pf": r[idx["pf"]], "pm": r[idx["pm"]],
                                    "fgm": r[idx["fgm"]], "fga": r[idx["fga"]], "tpm": r[idx["tpm"]], "tpa": r[idx["tpa"]], "ftm": r[idx["ftm"]], "fta": r[idx["fta"]]}
                                   for r in trs]})
     meta = next((g for g in sec.get("_season_games") or [] if str(g.get("gid")) == str(gid)), None)
-    return {"teams": teams, "game": game_rows[0][idx["game"]], "order": (meta["order"] - 1) if meta else None}
+    shots = [{"player": s[0], "team": s[1], "zone": s[2], "loc": s[3], "dist": s[4], "side": s[5], "period": s[6], "made": bool(s[7]), "n": i}
+             for i, s in enumerate(extras.get("_shots") or [])]   # the shot map of a season game
+    return {"teams": teams, "game": game_rows[0][idx["game"]], "order": (meta["order"] - 1) if meta else None, "shots": shots}
 
 
 RATING_FIELDS = [

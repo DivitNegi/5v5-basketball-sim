@@ -13513,6 +13513,34 @@ def analytics_simple(player: Player, key: str):
         _bump(analytics_of(player).setdefault("clutch", {}), key)
 
 
+GAME_SHOT_SEQ = [0]
+
+
+def log_game_shot(team: Team, player: Player, shot_type: str, context: str):
+    """Every attempt of a game on the player, for the shot map of a season game (the live map only exists for games the page watched):
+    [order, zone, where (corner / wing / top...), how far, side of the floor, period, team, made]."""
+    tokens = set(str(context or "").split("|"))
+    loc = ("corner" if "corner" in tokens else "deep" if "deep" in tokens else "top" if "top3" in tokens else "wing" if "wing3" in tokens
+           else "above_break" if "above_break" in tokens else "base" if "mid_base" in tokens else "elbow" if "mid_elbow" in tokens
+           else "wing" if "mid_wing" in tokens else None)
+    if shot_type == "three":
+        if "heave" in str(context or ""):
+            loc = "heave"
+        elif "logo" in tokens:
+            loc = "logo"
+        elif getattr(player, "heat_check_attempt", False):
+            loc = "heatcheck"
+    dist = ("float" if "rim_float" in tokens else "close" if "rim_close" in tokens else "long" if "mid_long" in tokens
+            else "short" if "mid_short" in tokens else None)
+    side = "L" if "side_L" in tokens else "R" if "side_R" in tokens else None
+    GAME_SHOT_SEQ[0] += 1
+    period = SIM_CONTEXT.get("period") if isinstance(globals().get("SIM_CONTEXT"), dict) else None
+    shots = getattr(player, "_game_shots", None)
+    if shots is None:
+        shots = player._game_shots = []
+    shots.append([GAME_SHOT_SEQ[0], shot_type, loc, dist, side, period, team.name, 0])
+
+
 def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Player = None,
                      defender: Player = None, quality_mult: float | None = None, passer: Player = None):
     if player is not None:   # shots off a teammate's pass, made or missed: how well each teammate shoots off his passes
@@ -13533,6 +13561,8 @@ def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Play
         context = tag_shot_distance(player, "rim", context)
     if SHOT_RESULT_HOOK is not None:
         SHOT_RESULT_HOOK("attempt", team=team, player=player, shot_type=shot_type, context=context)
+    if player is not None and team is not None:
+        log_game_shot(team, player, shot_type, context)
     if player is not None:
         player._sq_quality = quality_mult
     analytics_shot(player, shot_type, context, False)
@@ -13613,6 +13643,10 @@ def record_shot_make(team: Team, shot_type: str, context: str = "", player: Play
         context = reuse_shot_distance(player, "rim", context)
     if SHOT_RESULT_HOOK is not None:
         SHOT_RESULT_HOOK("make", team=team, player=player, shot_type=shot_type, context=context)
+    if player is not None:
+        shots = getattr(player, "_game_shots", None)
+        if shots and shots[-1][1] == shot_type and not shots[-1][7]:
+            shots[-1][7] = 1   # the attempt it finishes went in
     analytics_shot(player, shot_type, context, True)
     if player is not None and getattr(player, "_shot_dribbled", False):
         context = f"{context}|dribbled"
@@ -26675,6 +26709,13 @@ class SeasonGameLog:
             }
             for team in (team_a, team_b)
         }
+        # the game's shots for its shot map: [player, team, zone, loc, dist, side, period, made] in the order they were taken
+        shots = sorted(((s, player_stat_key(team, p)) for team in (team_a, team_b) for p in team.roster for s in (getattr(p, "_game_shots", None) or [])),
+                       key=lambda x: x[0][0])
+        self.extras[gid]["_shots"] = [[key, s[6], s[1], s[2], s[3], s[4], s[5], s[7]] for s, key in shots]
+        for team in (team_a, team_b):
+            for p in team.roster:
+                p._game_shots = []   # a roster that plays on (a fantasy season) starts its next game's map empty
         for team, opp, home in ((team_a, team_b, True), (team_b, team_a, False)):
             game_no = self.team_games.get(team.name, 0) + 1
             self.team_games[team.name] = game_no

@@ -3391,6 +3391,11 @@ async function ppGameLog(root, team, name, openItem = null, filter = null) {
       h("b", {}, `${it.label} · ${b.teams.map((t) => `${t.short || shortOf(t.name)} ${t.score}`).join("  –  ")}`)), fullBox(b, { player: name, team }));
   }
   const card = (it) => {
+    // a season game keeps its shots with its box score: fetch them once, then draw the card again with the map
+    if (it.gid != null && !it.shots.length && !it._shotsTried) {
+      it._shotsTried = true;
+      api.get(`/api/season/box?gid=${encodeURIComponent(it.gid)}`).then((b) => { if (b && b.shots && b.shots.length) { it.shots = b.shots; card(it); } }).catch(() => {});
+    }
     const c = cardFromSnapshot(it.snap, team, name, it.shots), p = c.player;
     const tile = (k, v) => h("div", { class: "tile" }, h("div", { class: "k" }, k), h("div", { class: `v${String(v).length > 6 ? " frac" : ""}` }, v));
     const hasShots = it.shots.some((e) => e.player === name);
@@ -3405,7 +3410,7 @@ async function ppGameLog(root, team, name, openItem = null, filter = null) {
         hasShots ? h("div", { class: "pc-panel" }, h("h4", {}, "Shot diet"), pcDonut(c.shots)) : null,
         hasShots ? h("div", { class: "pc-panel" }, h("h4", {}, "Field-goal points by quarter"), pcSpark(c.by_quarter, chartColor(c.team)) || h("div", { class: "muted" }, "–")) : null),
       hasShots ? h("div", { class: "pc-panel", style: { marginTop: "12px" } }, h("h4", {}, `Shot map · ${it.label}`), pcShotMap(name, team, "all", it.shots))
-        : h("div", { class: "muted", style: { marginTop: "10px" } }, "The shot map is only kept for games this page watched."));
+        : h("div", { class: "muted", style: { marginTop: "10px" } }, it.gid != null ? "Season shot maps are recorded for games simmed from now on." : "The shot map is only kept for games this page watched."));
   };
   if (openItem) card(openItem); else list();
 }
