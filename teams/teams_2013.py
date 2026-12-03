@@ -11,9 +11,9 @@ def make_heat_2013() -> Team:
         # steal, block, oreb, dreb, foul_draw, foul_rate,
         # perimeter_def, interior_def
         Player("LeBron James", "SF",
-               0.25, 0.15, 0.85, 0.60,   0.60, 0.849,
+               0.25, 0.15, 0.85, 0.60,   0.60, 0.999,
                0.88, 0.89, 0.99, 0.99, 0.80,
-               0.36, 0.92, 0.90,
+               0.28, 0.92, 0.90,
                0.85, 0.79, 0.60, 0.80, 0.867, 0.733,
                0.98, 0.85, shot_iq = .99, stamina=0.94, clutchness=.99, speed=0.92),
         Player("Dwyane Wade", "SG",
