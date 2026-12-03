@@ -375,7 +375,7 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
     if kind in ("shots", "defense", "matchups"):
         result["columns"] = ["Team", "Player"] + (["Opponent"] if kind == "matchups" else []) + [label for _, label in ZONES] + ["TOTAL"]
     elif kind == "advanced":
-        result["columns"] = ["Team", "Player", "MPG", "PER", "TS%", "eFG%", "3PAr", "FTr", "ORB%", "DRB%", "TRB%", "AST%", "STL%", "BLK%", "TOV%", "USG%", "OWS", "DWS", "WS", "WS/48", "OBPM", "DBPM", "BPM", "VORP", "OFF", "DEF", "IMPACT", "+/-", "DOUBLES/G", "ON/48", "OFF/48", "ON-OFF", "PTS CREATED/G", "CREATED PPP"]
+        result["columns"] = ["Team", "Player", "MPG", "PER", "TS%", "eFG%", "3PAr", "FTr", "ORB%", "DRB%", "TRB%", "AST%", "STL%", "BLK%", "TOV%", "USG%", "OWS", "DWS", "WS", "WS/48", "OBPM", "DBPM", "BPM", "VORP", "OFF", "DEF", "IMPACT", "+/-", "DOUBLES/G", "ON/48", "OFF/48", "ON-OFF", "PTS CREATED/G", "CREATED PPP", "WPA", "WPA/G"]
     else:
         result["columns"] = ["Team", "Player", "GP", "GS", "MIN", "PTS", "REB", "ORB", "AST", "STL", "BLK", "TOV", "PF", "FG", "FGA", "FG%", "3P", "3PA", "3P%", "2P", "2PA", "2P%", "eFG%", "FT", "FTA", "FT%", "+/-"]
     for tn, pp in players.items():
@@ -407,7 +407,8 @@ def payload(runner, source="Live", kind="averages", team_filter="All teams", qua
                 cr = _created(stats)
                 c_plays, c_pts = sum(v["plays"] for v in cr.values()), sum(v["pts"] for v in cr.values())   # Pts created (shots + assists)
                 result["rows"].append([tn, pn] + [round(x, 3 if i in (4, 5, 17) else 1) for i, x in enumerate(adv)] + [None if v is None else round(v, 1) for v in oo]
-                                      + [round(c_pts / g, 1) if c_plays else None, round(c_pts / c_plays, 2) if c_plays else None])
+                                      + [round(c_pts / g, 1) if c_plays else None, round(c_pts / c_plays, 2) if c_plays else None]
+                                      + ([round(stats["analytics"]["wpa"], 1), round(stats["analytics"]["wpa"] / g, 2)] if "wpa" in (stats.get("analytics") or {}) else [None, None]))
                 result["gp"].append(st["games"])
             else:
                 pct = lambda m, a: round(100*st[m]/st[a], 1) if st[a] else None

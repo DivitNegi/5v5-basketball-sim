@@ -737,6 +737,7 @@ def player_games_payload(runner, team, name):
         return {"games": []}
     idx = {f: i for i, f in enumerate(fields)}
     keys = ("min", "pts", "reb", "ast", "stl", "blk", "tov", "oreb", "dreb", "pf", "pm", "fgm", "fga", "tpm", "tpa", "ftm", "fta")
+    extras = sec.get("_season_game_extras") or {}
     out = []
     for r in rows:
         if r[idx["player"]] != name or (team and r[idx["team"]] != team):
@@ -745,7 +746,8 @@ def player_games_payload(runner, team, name):
         out.append({"gid": r[idx["gid"]], "game": r[idx["game"]], "team": r[idx["team"]], "opp": r[idx["opp"]], "home": bool(r[idx["home"]]),
                     "mine": int(m.group(1)) if m else 0, "theirs": int(m.group(2)) if m else 0,
                     "row": {"name": name, "pos": r[idx["pos"]] if "pos" in idx else "", "st": bool(r[idx["st"]]) if "st" in idx else False,
-                            **{k: (round(r[idx[k]], 1) if k == "min" else r[idx[k]]) for k in keys if k in idx}}})
+                            **{k: (round(r[idx[k]], 1) if k == "min" else r[idx[k]]) for k in keys if k in idx},
+                            "wpa": ((extras.get(r[idx["gid"]]) or {}).get("_wpa") or {}).get(name)}})
     out.sort(key=lambda g: g["game"], reverse=True)
     return {"games": out}
 

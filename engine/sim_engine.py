@@ -11331,9 +11331,67 @@ def record_lineup_minutes(team: Team, seconds: int):
     row["minutes"] += seconds
 
 
+# ---- win probability added (WPA): every play is worth how much it moved his team's chance to win.
+# The chance to win from a margin with t seconds left (and who has the ball) is a normal curve whose spread shrinks with the time left
+# (Stern's model: about 12.5 points of spread over a whole game); having the ball is worth about half a point.
+WPA_GAME_SD = 12.5
+WPA_BALL_EDGE = 0.55   # half of what a possession is worth (about 1.1 points): having the ball vs the other team having it
+WPA_STATE = {"scorer": None, "shooter": None}
+
+
+def _time_left() -> float:
+    ctx = SIM_CONTEXT if isinstance(globals().get("SIM_CONTEXT"), dict) else {}
+    period, left = ctx.get("period"), ctx.get("period_time")
+    if not isinstance(period, int) or not isinstance(left, (int, float)):
+        return 1440.0
+    return float(left) + (max(0, 4 - period) * 720 if period <= 4 else 0)
+
+
+def win_probability(margin: float, seconds_left: float, ball: int = 0) -> float:
+    """Chance to win for a team ahead by `margin` with `seconds_left`; ball = +1 if it has the ball, -1 if the other team does."""
+    import math
+    spread = WPA_GAME_SD * math.sqrt(max(seconds_left, 4.0) / 2880.0)
+    z = (margin + WPA_BALL_EDGE * ball) / spread
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
+def credit_wpa(player: Player, team: Team, margin_before: float, ball_before: int, margin_after: float, ball_after: int, share: float = 1.0):
+    """Add the change in his team's chance to win (in percentage points, times his share of it) to his WPA, for the season and this game."""
+    if player is None or team is None:
+        return
+    t = _time_left()
+    delta = share * 100.0 * (win_probability(margin_after, t, ball_after) - win_probability(margin_before, t, ball_before))
+    _bump(analytics_of(player), "wpa", delta)
+    player.wpa_game = getattr(player, "wpa_game", 0.0) + delta
+
+
+def credit_defenders_wpa(defense: Team, margin_before: float, ball_before: int, margin_after: float, ball_after: int):
+    """The five defenders on the floor share what the other team's basket (or a turnover nobody stole) did to their chance to win."""
+    on = [p for p in getattr(defense, "on_floor", ()) if p is not None]
+    for p in on:
+        credit_wpa(p, defense, margin_before, ball_before, margin_after, ball_after, share=1.0 / len(on))
+
+
+def _margin(team: Team) -> float:
+    ctx = SIM_CONTEXT if isinstance(globals().get("SIM_CONTEXT"), dict) else {}
+    a, b = ctx.get("teamA"), ctx.get("teamB")
+    opp = b if team is a else a if team is b else None
+    return float(team.score - opp.score) if opp is not None else 0.0
+
+
 def record_score_event(scoring_team: Team, defending_team: Team, points: int,
                        period: int, period_time: int, teamA: Team, teamB: Team,
                        check_timeout: bool = True):
+    sc = WPA_STATE.get("scorer")
+    WPA_STATE["scorer"] = None
+    if sc and sc[1] is scoring_team:
+        after = float(scoring_team.score - defending_team.score)
+        if sc[2] == "ft":   # a free throw: only the score changes (the trip goes on)
+            credit_wpa(sc[0], scoring_team, after - points, 0, after, 0)
+            credit_defenders_wpa(defending_team, -(after - points), 0, -after, 0)
+        else:   # a basket: his team had the ball, now the other team does; the defenders on the floor are charged for it
+            credit_wpa(sc[0], scoring_team, after - points, 1, after, -1)
+            credit_defenders_wpa(defending_team, -(after - points), -1, -after, 1)
     scoring_team.current_run = getattr(scoring_team, "current_run", 0) + points
     defending_team.current_run = 0
     defending_team.last_announced_run = 0
@@ -13130,6 +13188,18 @@ def record_turnover_kind(player: Player, kind: str, stolen_by: Player = None):
 
 
 def commit_turnover(player: Player, team: Team, kind: str = "other", stolen_by: Player = None):
+    try:   # the ball goes over: charged to him, and credited to the man who stole it
+        m = _margin(team)
+        credit_wpa(player, team, m, 1, m, -1)
+        ctx = SIM_CONTEXT if isinstance(globals().get("SIM_CONTEXT"), dict) else {}
+        other = ctx.get("teamB") if team is ctx.get("teamA") else ctx.get("teamA")
+        if other is not None:
+            if stolen_by is not None:
+                credit_wpa(stolen_by, other, -m, -1, -m, 1)
+            else:   # nobody took it: the defense as a whole gets the credit
+                credit_defenders_wpa(other, -m, -1, -m, 1)
+    except Exception:
+        pass
     record_turnover_kind(player, kind, stolen_by)
     emit_broadcast("turnover", player=player)
     player.tov += 1
@@ -13563,6 +13633,7 @@ def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Play
         SHOT_RESULT_HOOK("attempt", team=team, player=player, shot_type=shot_type, context=context)
     if player is not None and team is not None:
         log_game_shot(team, player, shot_type, context)
+        WPA_STATE["shooter"] = (player, team)
     if player is not None:
         player._sq_quality = quality_mult
     analytics_shot(player, shot_type, context, False)
@@ -13620,6 +13691,8 @@ def record_shot_diet(team: Team, shot_type: str, context: str = "", player: Play
 
 
 def record_shot_make(team: Team, shot_type: str, context: str = "", player: Player = None, defender: Player = None):
+    WPA_STATE["scorer"] = (player, team, "fg")
+    WPA_STATE["shooter"] = None   # the attempt went in: no miss to charge
     sp = getattr(player, "_shot_passer", None) if player is not None else None
     if player is not None:
         player._made_off = None
@@ -14001,6 +14074,18 @@ def choose_rebounder(off: Team, dff: Team, miss_type: str) -> Tuple[Team, Player
         rebounder.dreb_stat += 1
     team.team_reb += 1
     team.last_rebounder = rebounder
+    try:
+        shot = WPA_STATE.get("shooter")
+        WPA_STATE["shooter"] = None
+        m = _margin(off)
+        if shot and shot[1] is off:   # the miss put the ball up for grabs: charged to the shooter
+            credit_wpa(shot[0], off, m, 1, m, 0)
+        if team is dff:   # the defense ended the possession
+            credit_wpa(rebounder, dff, -m, 0, -m, 1)
+        else:   # an offensive board wins the ball back
+            credit_wpa(rebounder, off, m, 0, m, 1)
+    except Exception:
+        pass
     # rebound chances (like NBA tracking, players within a few feet of the ball): whoever got it, plus anyone else who was close enough --
     # likelier the better placed he was (his rebound weight against the best on the floor). About 1 in 10 for the best-placed player.
     try:
@@ -16088,6 +16173,7 @@ def shoot_free_throws(shooter: Player, team: Team, n: int, period: int, period_t
 
         if made:
             shooter.ftm += 1
+            WPA_STATE["scorer"] = (shooter, team, "ft")
             shooter.pts += 1
             team.score += 1
             record_score_event(team, defense, 1, period, period_time, teamA, teamB)
@@ -26742,9 +26828,12 @@ class SeasonGameLog:
         shots = sorted(((s, player_stat_key(team, p)) for team in (team_a, team_b) for p in team.roster for s in (getattr(p, "_game_shots", None) or [])),
                        key=lambda x: x[0][0])
         self.extras[gid]["_shots"] = [[key, s[6], s[1], s[2], s[3], s[4], s[5], s[7]] for s, key in shots]
+        self.extras[gid]["_wpa"] = {player_stat_key(team, p): round(getattr(p, "wpa_game", 0.0), 1) for team in (team_a, team_b) for p in team.roster
+                                    if getattr(p, "wpa_game", 0.0)}
         for team in (team_a, team_b):
             for p in team.roster:
                 p._game_shots = []   # a roster that plays on (a fantasy season) starts its next game's map empty
+                p.wpa_game = 0.0
         for team, opp, home in ((team_a, team_b, True), (team_b, team_a, False)):
             game_no = self.team_games.get(team.name, 0) + 1
             self.team_games[team.name] = game_no
