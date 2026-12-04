@@ -34,7 +34,6 @@ from teams.teams_2009 import *
 from teams.teams_2011 import *
 from teams.teams_2012 import *
 from teams.teams_2013 import *
-from teams.teams_2013_league import *   # the other 26 2012-13 teams, built from Basketball-Reference
 from teams.teams_2014 import *
 from teams.teams_2015 import *
 from teams.teams_2016 import *
