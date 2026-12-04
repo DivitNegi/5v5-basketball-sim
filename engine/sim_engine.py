@@ -19846,6 +19846,11 @@ def isolation_shot_creation(shooter: Player, defender: Player) -> Tuple[str, flo
 # player makes the first pass of a possession, the receivers swing it on far
 # less often, so his pass is the one that usually ends up as the assist (the
 # generic ball-movement chain used to hand the credit to the second passer).
+# Share of a player's half-court assists he keeps; the rest go to a teammate who swung it on. 2013 Heat: LeBron keeps his 0.85 playmaking,
+# but Wade, Chalmers and Cole rate far below him, so the rating-based split handed him ~9.6 assists a night (real 7.3).
+ASSIST_CREDIT_SHARE = {"2013 Miami Heat": {"LeBron James": 0.70}}
+
+
 SYSTEM_PLAYMAKERS = {
     "2021 Phoenix Suns": "Chris Paul",
     "2022 Phoenix Suns": "Chris Paul",
@@ -23053,6 +23058,12 @@ def _simulate_possession(off: Team, dff: Team,
                 and random.random() < 0.55
             ):
                 credited_passer = possession_creator
+            share = ASSIST_CREDIT_SHARE.get(off.name, {}).get(credited_passer.name)
+            if share is not None and random.random() >= share:
+                # the ball went through a teammate on the way: he makes the last pass and gets the assist
+                other = choose_secondary_assist_passer(off, shooter, credited_passer)
+                if other is not None:
+                    credited_passer = other
             record_assist(credited_passer, off, pts)
             assist_recorded = True
 
