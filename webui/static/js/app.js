@@ -3439,15 +3439,16 @@ async function ppGameLog(root, team, name, openItem = null, filter = null) {
     const mine = it.snap.teams.find((t) => t.name === team), opp = it.snap.teams.find((t) => t.name !== team), r = mine.box.find((x) => x.name === name);
     const dnp = !((r.min || 0) > 0 || (r.fga || 0) > 0 || (r.pts || 0) > 0), win = mine.score > (opp?.score ?? 0);
     const cells = dnp ? [h("td", { class: "muted", colspan: 13 }, "DNP")]
-      : [h("td", {}, Number(r.min || 0).toFixed(1)), h("td", { class: "pts" }, r.pts), h("td", { title: "Game Score (Hollinger)" }, gameScore(r).toFixed(1)),
-         h("td", { class: r.wpa == null ? "muted" : r.wpa >= 10 ? "pm-pos" : r.wpa <= -10 ? "pm-neg" : "", title: "Win probability added: how much he moved his team's chance to win, in percentage points" }, r.wpa == null ? "–" : `${r.wpa > 0 ? "+" : ""}${Number(r.wpa).toFixed(1)}`), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov ?? 0),
-         h("td", {}, `${r.fgm}/${r.fga}`), h("td", {}, `${r.tpm}/${r.tpa}`), h("td", {}, `${r.ftm ?? 0}/${r.fta ?? 0}`), h("td", {}, r.pm > 0 ? `+${r.pm}` : String(r.pm ?? ""))];
+      : [h("td", {}, Number(r.min || 0).toFixed(1)), h("td", { class: "pts" }, r.pts), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov ?? 0),
+         h("td", {}, `${r.fgm}/${r.fga}`), h("td", {}, `${r.tpm}/${r.tpa}`), h("td", {}, `${r.ftm ?? 0}/${r.fta ?? 0}`), h("td", {}, r.pm > 0 ? `+${r.pm}` : String(r.pm ?? "")),
+         h("td", { title: "Game Score (Hollinger)" }, gameScore(r).toFixed(1)),
+         h("td", { class: r.wpa == null ? "muted" : r.wpa >= 10 ? "pm-pos" : r.wpa <= -10 ? "pm-neg" : "", title: "Win probability added: how much he moved his team's chance to win, in percentage points" }, r.wpa == null ? "–" : `${r.wpa > 0 ? "+" : ""}${Number(r.wpa).toFixed(1)}`)];
     return h("tr", { class: "pl-row", title: "Open his card for this game", onclick: () => card(it) },
       h("td", { class: "l" }, it.label), h("td", { class: "l" }, h("div", { class: "pcell" }, logoEl(identOf(opp?.name || "")), shortOf(opp?.name))),
       h("td", { class: win ? "pm-pos" : "pm-neg" }, `${win ? "W" : "L"} ${mine.score}-${opp?.score ?? 0}`), ...cells,
       h("td", {}, h("button", { class: "btn small", title: "Both teams' full box score for this game", onclick: (e) => { e.stopPropagation(); showBox(it); } }, "Box score")));
   };
-  const head = h("tr", {}, ["Game", "Opponent", "Result", "MIN", "PTS", "GmSc", "WPA", "REB", "AST", "STL", "BLK", "TO", "FG", "3P", "FT", "+/-", ""].map((c, i) => h("th", { class: i < 2 ? "l" : "", title: c === "GmSc" ? "Game Score: one number for the whole game (Hollinger). About 10 is an average game, 40 is a great one." : undefined }, c)));
+  const head = h("tr", {}, ["Game", "Opponent", "Result", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TO", "FG", "3P", "FT", "+/-", "GmSc", "WPA", ""].map((c, i) => h("th", { class: i < 2 ? "l" : "", title: c === "GmSc" ? "Game Score: one number for the whole game (Hollinger). About 10 is an average game, 40 is a great one." : undefined }, c)));
   const back = filter ? h("div", { class: "filters" }, h("button", { class: "btn", onclick: () => ppGameLog(root, team, name) }, "‹ All games")) : null;
   const seasonItems = (groups.find(([t]) => t.startsWith("Regular")) || [null, []])[1];
   const form = !filter ? rollingForm(seasonItems, team, name) : null;
