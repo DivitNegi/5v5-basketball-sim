@@ -650,7 +650,7 @@ def team_card_payload(runner, team):
             "insights": _team_insights(runner, team), "four_factors": four_factors_block(teams, team)}
 
 
-HIGHS_STATS = {"PTS": "pts", "REB": "reb", "OREB": "oreb", "DREB": "dreb", "AST": "ast", "STL": "stl", "BLK": "blk", "3PM": "tpm", "3PA": "tpa",
+HIGHS_STATS = {"GmSc": "gmsc", "PTS": "pts", "REB": "reb", "OREB": "oreb", "DREB": "dreb", "AST": "ast", "STL": "stl", "BLK": "blk", "3PM": "tpm", "3PA": "tpa",
                "FGM": "fgm", "FGA": "fga", "FTM": "ftm", "FTA": "fta", "STK": "stk", "TOV": "tov", "MIN": "min", "+/-": "pm",
                "FG%": "fgp", "3P%": "tpp"}
 # percentage highs only count games with enough attempts: 20+ field-goal attempts, 10+ three-point attempts
@@ -677,6 +677,10 @@ def highs_payload(runner, view=HIGHS_VIEWS[0], stat="PTS", team="All Teams"):
             made, att, need = HIGHS_PCT_MINIMUM[field]
             a = r[idx[att]]
             return round(100.0 * r[idx[made]] / a, 1) if a >= need else None
+        if field == "gmsc":   # Game Score (Hollinger): one number for the whole game
+            g = lambda k: r[idx[k]] or 0
+            return round(g("pts") + 0.4 * g("fgm") - 0.7 * g("fga") - 0.4 * (g("fta") - g("ftm")) + 0.7 * g("oreb") + 0.3 * g("dreb")
+                         + g("stl") + 0.7 * g("ast") + 0.7 * g("blk") - 0.4 * g("pf") - g("tov"), 1)
         return r[idx["stl"]] + r[idx["blk"]] if field == "stk" else r[idx[field]]
 
     def qualifies(r, field):
@@ -700,7 +704,7 @@ def highs_payload(runner, view=HIGHS_VIEWS[0], stat="PTS", team="All Teams"):
                 "opp": ("vs " if r[idx["home"]] else "@ ") + team_identity(r[idx["opp"]])["short"], "game": r[idx["game"]], "result": r[idx["result"]],
                 "min": round(r[idx["min"]], 1), "pts": r[idx["pts"]], "reb": r[idx["reb"]], "ast": r[idx["ast"]], "stl": r[idx["stl"]], "blk": r[idx["blk"]],
                 "tov": r[idx["tov"]], "pf": r[idx["pf"]], "fg": f"{r[idx['fgm']]}/{r[idx['fga']]}", "tp": f"{r[idx['tpm']]}/{r[idx['tpa']]}",
-                "ft": f"{r[idx['ftm']]}/{r[idx['fta']]}", "pm": r[idx["pm"]]}
+                "ft": f"{r[idx['ftm']]}/{r[idx['fta']]}", "pm": r[idx["pm"]], "gmsc": stat_of(r, "gmsc")}
 
     field = HIGHS_STATS.get(stat, "pts")
     if view == HIGHS_VIEWS[0]:

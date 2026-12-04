@@ -1225,11 +1225,11 @@ function renderHighsTab() {
   const sel = (label, value, opts) => h("label", { class: "fsel" }, h("span", { class: "muted" }, label), h("select", { onchange: set(label === "View" ? "view" : label === "Stat" ? "stat" : "team") }, opts.map((o) => h("option", { value: o.v ?? o, selected: (o.v ?? o) === value }, o.t ?? o))));
   const filters = h("div", { class: "filters" }, sel("View", HV.view, hs.views), HV.view !== hs.views[0] ? sel("Stat", HV.stat, hs.stats) : null,
     sel("Team", HV.team, [{ v: "All Teams", t: "All Teams" }, ...hs.teams.map((t) => ({ v: t, t: identOf(t).short }))]), h("span", { class: "muted" }, "click a row for the box score" + (hs.note ? ` · ${hs.note}` : (HV.view === hs.views[0] ? " · FG% needs 20+ attempts, 3P% needs 10+" : ""))));
-  const cols = ["Record", "Player", "Team", "Opponent", "Gm", "Result", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "PF", "FG", "3P", "FT", "+/-"];
+  const cols = ["Record", "Player", "Team", "Opponent", "Gm", "Result", "MIN", "PTS", "GmSc", "REB", "AST", "STL", "BLK", "TOV", "PF", "FG", "3P", "FT", "+/-"];
   const rows = hs.rows.map((r) => h("tr", { class: "pl-row", onclick: () => openGameBox(r.gid, r.player, r.team) },
     h("td", { class: "l" }, h("b", { style: { color: "var(--accent-2)" } }, r.label)), h("td", { class: "l" }, h("div", { class: "pcell" }, faceEl(r.player), h("span", { class: "pname" }, r.player))),
     h("td", { class: "l" }, h("div", { class: "tcell" }, logoEl(r), h("span", {}, r.short))), h("td", { class: "l" }, r.opp), h("td", {}, r.game), h("td", {}, r.result), h("td", {}, r.min),
-    h("td", { class: "pts" }, r.pts), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov), h("td", {}, r.pf), h("td", {}, r.fg), h("td", {}, r.tp), h("td", {}, r.ft), h("td", {}, r.pm > 0 ? `+${r.pm}` : r.pm)));
+    h("td", { class: "pts" }, r.pts), h("td", {}, r.gmsc ?? "–"), h("td", {}, r.reb), h("td", {}, r.ast), h("td", {}, r.stl), h("td", {}, r.blk), h("td", {}, r.tov), h("td", {}, r.pf), h("td", {}, r.fg), h("td", {}, r.tp), h("td", {}, r.ft), h("td", {}, r.pm > 0 ? `+${r.pm}` : r.pm)));
   return h("div", {}, filters, h("div", { class: "table-wrap tall" }, h("table", { class: "stats avg" }, h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: i < 4 ? "l" : "" }, c)))), h("tbody", {}, rows))));
 }
 const RC = { team: "", data: null, box: null, hl: null };
@@ -3496,7 +3496,7 @@ async function ppHighs(root, team, name, openGame) {
   root.replaceChildren(h("div", { class: "empty" }, "Loading highs…"));
   const groups = await ppCollectGames(team, name);
   const shortOf = (nm) => oppShort(nm, team);
-  const STATS = [["Points", (r) => r.pts], ["Rebounds", (r) => r.reb], ["Assists", (r) => r.ast], ["Steals", (r) => r.stl], ["Blocks", (r) => r.blk],
+  const STATS = [["Game Score", (r) => Math.round(gameScore(r) * 10) / 10], ["Points", (r) => r.pts], ["Rebounds", (r) => r.reb], ["Assists", (r) => r.ast], ["Steals", (r) => r.stl], ["Blocks", (r) => r.blk],
     ["Offensive rebounds", (r) => r.oreb], ["Field goals made", (r) => r.fgm], ["Field-goal attempts", (r) => r.fga], ["Threes made", (r) => r.tpm],
     ["Three attempts", (r) => r.tpa], ["Free throws made", (r) => r.ftm], ["Minutes", (r) => Number(r.min || 0)], ["Plus / minus", (r) => r.pm],
     ["Turnovers", (r) => r.tov]];
