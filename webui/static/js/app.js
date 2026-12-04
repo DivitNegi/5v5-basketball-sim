@@ -3767,7 +3767,7 @@ function shotSpot(ev, side, spread = false) {
   } else if (z === "mid") {
     // Each midrange spot fills its whole slice of the floor, evenly: the elbow slice runs from the upper paint out to the arc, the wings from the
     // lane line to the arc, the baseline from beside the lane to the corner. No tight clusters and no empty bands between them.
-    const side = ev.side === "L" ? -1 : ev.side === "R" ? 1 : rnd() < 0.5 ? -1 : 1, q = rnd(), want = ev.loc === "base" || ev.loc === "elbow" || ev.loc === "wing" ? ev.loc : q < 0.3 ? "base" : q < 0.5 ? "elbow" : "wing";
+    const side = ev.side === "L" ? -1 : ev.side === "R" ? 1 : rnd() < 0.5 ? -1 : 1, q = rnd(), want = ev.loc === "base" || ev.loc === "elbow" || ev.loc === "wing" ? ev.loc : q < 0.25 ? "base" : q < 0.6 ? "elbow" : "wing";
     const band = want === "elbow" ? [0, 0.62, 140, 234] : want === "wing" ? [0.62, 1.25, 90, 234] : [1.25, 1.95, 82, 234];
     if (ev.dist === "short") band[3] = Math.min(band[3], 172);                    // 10-16 ft jumper (a little slack so the bands meet)
     else if (ev.dist === "long") { band[2] = Math.max(band[2], 165); band[3] = 236; }   // 16 ft out to the arc
@@ -3785,8 +3785,8 @@ function shotSpot(ev, side, spread = false) {
       y = HY + sgn * dy;
     }
     else for (let k = 0; k < 30; k++) {
-      const a = (want === "elbow" ? (rnd() * 2 - 1) * band[1] : side * (band[0] + rnd() * (band[1] - band[0]))), r = want === "elbow" && ev.loc === "elbow" && ev.dist !== "long"
-        ? band[2] + (band[3] - band[2]) * Math.pow(rnd(), 2.4)   // a free-throw-line jumper: bunched at the line, thinning out toward the arc (no empty band)
+      const a = (want === "elbow" ? (rnd() * 2 - 1) * band[1] : side * (band[0] + rnd() * (band[1] - band[0]))), r = want === "elbow" && ev.dist !== "long"
+        ? band[2] + (band[3] - band[2]) * Math.pow(rnd(), 1.8)   // a jumper from the top: bunched around the free-throw line and elbows, thinning out toward the arc
         : Math.sqrt(band[2] ** 2 + rnd() * (band[3] ** 2 - band[2] ** 2));
       x = HX + r * Math.cos(a); y = HY + r * Math.sin(a);
       const dyAbs = Math.abs(y - HY);
