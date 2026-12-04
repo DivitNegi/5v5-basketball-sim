@@ -9422,8 +9422,11 @@ def apply_real_minutes_rotation(team: Team):
     minute-getters keep their real minutes and the rest of the roster is scaled to fill what is left of the 240."""
     reals = sorted(((real_season_mpg(team.name, p.name) or 0.0, p) for p in team.roster), key=lambda x: -x[0])
     left, rest = 240.0, []
+    # with real games played, the five starters (the first five on the roster) keep their real minutes, so a starter who missed games
+    # (Bogut, 32 games) is not squeezed onto the bench share; otherwise the five biggest minute-getters do
+    starters = {id(p) for p in team.roster[:5]} if real_season_games(team.name) else None
     for i, (real, p) in enumerate(reals):
-        if i < 5 and real:   # his five biggest minute-getters keep their real minutes
+        if real and (id(p) in starters if starters is not None else i < 5):   # his five biggest minute-getters keep their real minutes
             p.target_minutes = int(round(real))
             left -= p.target_minutes
         else:
