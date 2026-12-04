@@ -1542,6 +1542,13 @@ class _ExclusiveServer(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
+    def handle_error(self, request, client_address):
+        # the browser closing a connection mid-request (a refresh, a closed tab, a cancelled live stream) is normal: no traceback for it
+        import sys
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
 
 def run(open_browser: bool = True, port: int = 8790):
     handler, runner = build_app()
