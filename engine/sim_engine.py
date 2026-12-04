@@ -64,7 +64,7 @@ REBOUND_PUSH_SCALE = 0.36  # share of the old rebound-push chance that still run
 HALF_COURT_POSSESSION_RANGE = (11, 21)  # seconds; was (11, 22) (2025-26 ran ~3 shots a team short of the real pace), (11, 21) before that, (12, 24) before transition volume was cut
 # Real league pace (possessions per 48 minutes, Basketball-Reference) for the seasons with a full schedule. The half-court clock
 # above is set for 2025-26; a team from another of these seasons plays at its own season's real pace. Other years are unchanged.
-ERA_PACE = {2016: 95.8, 2018: 97.3, 2021: 99.2, 2022: 98.2, 2023: 99.1, 2024: 98.5, 2025: 98.8, 2026: 99.6, 2027: 99.6}
+ERA_PACE = {2013: 92.0, 2016: 95.8, 2018: 97.3, 2021: 99.2, 2022: 98.2, 2023: 99.1, 2024: 98.5, 2025: 98.8, 2026: 99.6, 2027: 99.6}
 ERA_PACE_REF = 99.6
 
 
@@ -9393,6 +9393,12 @@ def team_has_real_minutes(team: Team) -> bool:
 REAL_MINUTES_ROTATION_TEAMS = {"1996 Chicago Bulls", "1967 Philadelphia 76ers", "2009 Orlando Magic", "2009 Cleveland Cavaliers", "2015 Los Angeles Clippers",
                                "2016 Detroit Pistons", "2016 Los Angeles Clippers", "2026 New York Knicks",
                                "2022 Brooklyn Nets", "1987 Boston Celtics", "2012 Oklahoma City Thunder"}
+# the 26 2012-13 teams built from Basketball-Reference play their real minutes too (the hand-built Heat, Pacers, Knicks, Grizzlies do not)
+REAL_MINUTES_ROTATION_TEAMS |= {f"2013 {n}" for n in (
+    "Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Bobcats", "Chicago Bulls", "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets",
+    "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Los Angeles Clippers", "Los Angeles Lakers", "Milwaukee Bucks", "Minnesota Timberwolves",
+    "New Orleans Hornets", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings",
+    "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards")}
 
 
 def apply_real_minutes_rotation(team: Team):
