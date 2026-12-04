@@ -9401,6 +9401,22 @@ REAL_MINUTES_ROTATION_TEAMS |= {f"2013 {n}" for n in (
     "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards")}
 
 
+_REAL_GAMES = None
+
+
+def real_season_games(team_name: str):
+    """Games each player really played for the team that season (real_games.json), folded name -> games, or {}."""
+    global _REAL_GAMES
+    if _REAL_GAMES is None:
+        import json, os
+        try:
+            raw = json.load(open(os.path.join(DATA_DIR, "real_games.json"), encoding="utf-8"))
+        except Exception:
+            raw = {}
+        _REAL_GAMES = {t: {_fold_name(n): g for n, g in pp.items()} for t, pp in raw.items()}
+    return _REAL_GAMES.get(team_name) or {}
+
+
 def apply_real_minutes_rotation(team: Team):
     """His real minutes per game as the target. A full-season roster adds up to more than 240 (injuries, trades), so the five biggest
     minute-getters keep their real minutes and the rest of the roster is scaled to fill what is left of the 240."""
@@ -9412,6 +9428,12 @@ def apply_real_minutes_rotation(team: Team):
             left -= p.target_minutes
         else:
             rest.append((real, p))
+    # with real games played (real_games.json) the bench splits what is left by real total minutes, not per-game minutes: the sim has no
+    # injuries, so a reserve who played all 82 keeps more of the leftover than one who was hurt or traded in for 30 games
+    games = real_season_games(team.name)
+    if games:
+        full = max(games.values())
+        rest = [(real * min(1.0, (games.get(_fold_name(p.name)) or full) / full), p) for real, p in rest]
     total = sum(r for r, _ in rest)
     for real, p in rest:
         p.target_minutes = max(0, int(round(left * real / total))) if total > 0 else 0
