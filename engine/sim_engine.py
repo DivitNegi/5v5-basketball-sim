@@ -9399,6 +9399,7 @@ REAL_MINUTES_ROTATION_TEAMS |= {f"2013 {n}" for n in (
     "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Los Angeles Clippers", "Los Angeles Lakers", "Milwaukee Bucks", "Minnesota Timberwolves",
     "New Orleans Hornets", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings",
     "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards")}
+REAL_MINUTES_ROTATION_TEAMS.add("2013 Miami Heat")   # the hand-built Heat plays its real minutes too, so its shots per game match
 
 
 _REAL_GAMES = None
