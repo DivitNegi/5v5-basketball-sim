@@ -12762,7 +12762,9 @@ def record_assist(passer: Player, team: Team, points_created: int):
         credit_potential_assist(passer, scorer, points_created)
     if scorer is not None and scorer is not passer and getattr(scorer, "_pt_last", None):
         # points created by play type: the assist counts under the play the passer ran (Play types tab, "Pts created")
-        pa = analytics_of(passer).setdefault("pta", {}).setdefault(passer_play_type(scorer._pt_last[1], getattr(scorer, "_pt_tags", set())), {})
+        # a pass out of his own isolation is his iso (the possession was an iso; the catch-and-shoot it set up is filed as the scorer's spot-up)
+        ran = "iso" if getattr(team, "_assist_ctx", None) == "iso" else passer_play_type(scorer._pt_last[1], getattr(scorer, "_pt_tags", set()))
+        pa = analytics_of(passer).setdefault("pta", {}).setdefault(ran, {})
         _bump(pa, "ast"); _bump(pa, "pts", points_created)
         pf = pa.setdefault("fin", {}).setdefault(scorer._pt_last[2], {})   # how the shot he set up finished
         _bump(pf, "ast"); _bump(pf, "pts", points_created)
@@ -23064,7 +23066,9 @@ def _simulate_possession(off: Team, dff: Team,
                 other = choose_secondary_assist_passer(off, shooter, credited_passer)
                 if other is not None:
                     credited_passer = other
+            off._assist_ctx = assist_context if credited_passer is last_passer else None
             record_assist(credited_passer, off, pts)
+            off._assist_ctx = None
             assist_recorded = True
 
         # LOW-CHANCE AND-ONE ON MADE SHOTS
