@@ -156,6 +156,14 @@ Player('Baylor Scheierman', 'SF',
                0.75, 0.47,
                clutchness=0.63, height=78, speed=0.76,
                shot_iq=0.65, stamina=0.76),
+        Player('Mitchell Robinson', 'C',
+               0.000, 0.030, 0.32, 0.65, 0.70, 0.185,
+               0.050, 0.58, 0.88, 0.92, 0.55,
+               0.12, 0.28, 0.30,
+               0.50, 0.84, 0.99, 0.99, 0.600, 0.933,
+               0.75, 0.92,
+               clutchness=0.60, height=84, speed=0.54,
+               shot_iq=0.72, stamina=0.65),
 Player('Jordan Walsh', 'SF',
                0.48, 0.12, 0.21, 0.26, 0.49, 0.18,
                0.73, 0.75, 0.81, 0.84, 0.72,
@@ -209,9 +217,9 @@ Player('Mike Conley', 'PG',
                clutchness=0.55, height=84, speed=0.52,
                shot_iq=0.55, stamina=0.70),
     ]
-    # 2026-27 ESPN depth chart: White, Gonzalez, Tatum, George and Queta start; Mitchell Robinson is out.
+    # 2026-27 ESPN depth chart: White, Gonzalez, Tatum, George and Queta start; Mitchell Robinson backs up Queta.
     # Minutes are the real per-game averages scaled to one 240-minute game.
-    mins = {'Jayson Tatum': 32, 'Derrick White': 29, 'Paul George': 28, 'Payton Pritchard': 25, 'Neemias Queta': 24, 'Hugo Gonzalez': 20, 'Sam Hauser': 20, 'Baylor Scheierman': 19, 'Jordan Walsh': 15, 'Luka Garza': 13, 'Mike Conley': 8, 'Devin Carter': 3, 'Chris Cenac Jr.': 3, 'Amari Williams': 1}
+    mins = {'Jayson Tatum': 32, 'Derrick White': 29, 'Paul George': 28, 'Payton Pritchard': 25, 'Neemias Queta': 20, 'Hugo Gonzalez': 20, 'Sam Hauser': 19, 'Baylor Scheierman': 18, 'Mitchell Robinson': 17, 'Jordan Walsh': 14, 'Luka Garza': 6, 'Mike Conley': 6, 'Devin Carter': 2, 'Chris Cenac Jr.': 3, 'Amari Williams': 1}
     for player in players:
         player.target_minutes = player.gui_target_minutes_override = mins[player.name]
     t = Team('2027 Boston Celtics', players)
